@@ -4,9 +4,20 @@ Offline-first, 100% native Android app built with **Kotlin**, **Jetpack Compose*
 
 ## Screenshots
 
-| Play & Rounds | Bracket & Tiebreakers | Leaderboard & Awards | History |
-| :---: | :---: | :---: | :---: |
-| _Add screenshot here_ | _Add screenshot here_ | _Add screenshot here_ | _Add screenshot here_ |
+<table align="center">
+  <tr>
+    <td align="center"><img src="fastlane/metadata/android/en-US/images/phoneScreenshots/1.jpg" alt="Setup / New Tournament" width="200" /></td>
+    <td align="center"><img src="fastlane/metadata/android/en-US/images/phoneScreenshots/2.jpg" alt="Play / Shuffled Pairs" width="200" /></td>
+    <td align="center"><img src="fastlane/metadata/android/en-US/images/phoneScreenshots/3.jpg" alt="IPL Playoff Bracket" width="200" /></td>
+    <td align="center"><img src="fastlane/metadata/android/en-US/images/phoneScreenshots/4.jpg" alt="Leaderboard / Standings" width="200" /></td>
+  </tr>
+  <tr>
+    <td align="center"><sub>Setup / New Tournament</sub></td>
+    <td align="center"><sub>Play / Shuffled Pairs</sub></td>
+    <td align="center"><sub>IPL Playoff Bracket</sub></td>
+    <td align="center"><sub>Leaderboard / Standings</sub></td>
+  </tr>
+</table>
 
 ## Features
 
