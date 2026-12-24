@@ -1,0 +1,1642 @@
+package com.suhag.poolleague.ui.screens
+
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.launch
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.Archive
+import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.Delete
+import androidx.compose.material.icons.outlined.Edit
+import androidx.compose.material.icons.outlined.EmojiEvents
+import androidx.compose.material.icons.outlined.PlayArrow
+import androidx.compose.material.icons.outlined.Remove
+import androidx.compose.material.icons.outlined.Shuffle
+import androidx.compose.material.icons.outlined.SwapHoriz
+import androidx.compose.material.icons.outlined.Weekend
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import com.suhag.poolleague.R
+import com.suhag.poolleague.data.Player
+import com.suhag.poolleague.data.RoundMatch
+import com.suhag.poolleague.data.SetupDraft
+import com.suhag.poolleague.data.StandingRow
+import com.suhag.poolleague.data.TournamentEngine
+import com.suhag.poolleague.data.TournamentState
+import com.suhag.poolleague.ui.components.FeltCard
+import com.suhag.poolleague.ui.components.PoolBallAvatar
+import com.suhag.poolleague.ui.components.RankCircle
+import com.suhag.poolleague.ui.components.RankRewardBadge
+import com.suhag.poolleague.ui.components.SectionHeader
+import com.suhag.poolleague.ui.components.StatusBadge
+import com.suhag.poolleague.ui.components.SubtleDivider
+import com.suhag.poolleague.ui.components.TiebreakerSectionCard
+import com.suhag.poolleague.ui.components.formatWinPct
+import com.suhag.poolleague.ui.components.poolTextFieldColors
+import com.suhag.poolleague.ui.theme.PoolTheme
+import com.suhag.poolleague.ui.theme.tabular
+
+@Composable
+fun PlayScreen(
+    draft: SetupDraft,
+    activeTournament: TournamentState?,
+    standings: List<StandingRow>,
+    onSelectPlayerCount: (Int) -> Unit,
+    onUpdateDraftName: (Int, String) -> Unit,
+    onAddDraftPlayer: () -> Unit,
+    onRemoveDraftPlayer: (Int) -> Unit,
+    onUpdateDraftRounds: (Int) -> Unit,
+    onUpdateDraftPrize: (String) -> Unit,
+    onStartTournament: () -> Unit,
+    onRecordWinner: (String, Int?) -> Unit,
+    onUpdateRound: (RoundMatch) -> Unit,
+    onAddExtraRound: () -> Unit,
+    onSetActiveRoundCount: (Int) -> Unit,
+    onDeleteRound: (String) -> Unit,
+    onReshuffleUnplayed: () -> Unit,
+    onRenamePlayer: (String, String) -> Unit,
+    onUpdateTitle: (String) -> Unit,
+    onRecordTiebreaker: (String, String, String, String) -> Unit,
+    onClearTiebreaker: (String, String) -> Unit,
+    onGoToBracket: () -> Unit,
+    onStartPlayoffs: () -> Unit,
+    onArchiveTournament: (Boolean) -> Unit,
+    onDiscardTournament: () -> Unit
+) {
+    if (activeTournament == null) {
+        SetupView(
+            draft = draft,
+            onSelectPlayerCount = onSelectPlayerCount,
+            onUpdateDraftName = onUpdateDraftName,
+            onAddDraftPlayer = onAddDraftPlayer,
+            onRemoveDraftPlayer = onRemoveDraftPlayer,
+            onUpdateDraftRounds = onUpdateDraftRounds,
+            onUpdateDraftPrize = onUpdateDraftPrize,
+            onStartTournament = onStartTournament
+        )
+    } else {
+        ActiveTournamentView(
+            tournament = activeTournament,
+            standings = standings,
+            onRecordWinner = onRecordWinner,
+            onUpdateRound = onUpdateRound,
+            onAddExtraRound = onAddExtraRound,
+            onSetActiveRoundCount = onSetActiveRoundCount,
+            onDeleteRound = onDeleteRound,
+            onReshuffleUnplayed = onReshuffleUnplayed,
+            onRenamePlayer = onRenamePlayer,
+            onUpdateTitle = onUpdateTitle,
+            onRecordTiebreaker = onRecordTiebreaker,
+            onClearTiebreaker = onClearTiebreaker,
+            onGoToBracket = onGoToBracket,
+            onStartPlayoffs = onStartPlayoffs,
+            onArchiveTournament = onArchiveTournament,
+            onDiscardTournament = onDiscardTournament
+        )
+    }
+}
+
+@Composable
+private fun SetupView(
+    draft: SetupDraft,
+    onSelectPlayerCount: (Int) -> Unit,
+    onUpdateDraftName: (Int, String) -> Unit,
+    onAddDraftPlayer: () -> Unit,
+    onRemoveDraftPlayer: (Int) -> Unit,
+    onUpdateDraftRounds: (Int) -> Unit,
+    onUpdateDraftPrize: (String) -> Unit,
+    onStartTournament: () -> Unit
+) {
+    val c = PoolTheme.colors
+    val haptic = LocalHapticFeedback.current
+    val primaryAccent = c.accent
+
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 36.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp)
+    ) {
+        item {
+            FeltCard(
+                containerColor = c.card,
+                borderColor = c.cardBorderStrong
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(14.dp)
+                ) {
+                    Image(
+                        painter = painterResource(id = R.drawable.ic_pool_badge),
+                        contentDescription = "8BPL",
+                        modifier = Modifier.size(62.dp)
+                    )
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "8BPL • NEW TOURNAMENT",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = primaryAccent
+                        )
+                        Spacer(Modifier.height(2.dp))
+                        Text(
+                            text = "IPL-Style 8-Ball League",
+                            style = MaterialTheme.typography.headlineSmall,
+                            color = c.textPrimary
+                        )
+                        Spacer(Modifier.height(2.dp))
+                        Text(
+                            text = "Shuffled pairs • Win = 1 pt • Top 4 Playoffs",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = c.textSecondary
+                        )
+                    }
+                }
+            }
+        }
+
+        item {
+            SectionHeader("Player Count & Format")
+            Spacer(Modifier.height(8.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                listOf(4, 5, 6).forEach { count ->
+                    val selected = draft.playerNames.size == count
+                    val bg by animateColorAsState(
+                        if (selected) primaryAccent else c.card,
+                        tween(180),
+                        label = "countBg"
+                    )
+                    val borderCol by animateColorAsState(
+                        if (selected) primaryAccent else c.cardBorder,
+                        tween(180),
+                        label = "countBorder"
+                    )
+                    Surface(
+                        modifier = Modifier.weight(1f),
+                        shape = RoundedCornerShape(12.dp),
+                        color = bg,
+                        border = BorderStroke(1.dp, borderCol),
+                        shadowElevation = 0.dp,
+                        onClick = {
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            onSelectPlayerCount(count)
+                        }
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(vertical = 13.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally
+                        ) {
+                            Text(
+                                text = "$count",
+                                style = MaterialTheme.typography.headlineSmall.tabular(),
+                                color = if (selected) c.onAccent else c.textPrimary
+                            )
+                            Spacer(Modifier.height(2.dp))
+                            Text(
+                                text = when (count) {
+                                    4 -> "2v2 SHUFFLE"
+                                    5 -> "2v2 + 1 IDLE"
+                                    else -> "3 PAIRS"
+                                },
+                                style = MaterialTheme.typography.labelSmall,
+                                color = if (selected) c.onAccent.copy(alpha = 0.85f) else c.textSecondary
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        item {
+            FeltCard {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "PLAYERS (${draft.playerNames.size})",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = primaryAccent
+                    )
+                    if (draft.playerNames.size < 6) {
+                        TextButton(
+                            onClick = onAddDraftPlayer,
+                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)
+                        ) {
+                            Icon(
+                                Icons.Outlined.Add,
+                                contentDescription = "Add player",
+                                tint = primaryAccent,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Spacer(Modifier.width(4.dp))
+                            Text("ADD PLAYER", style = MaterialTheme.typography.labelSmall, color = primaryAccent)
+                        }
+                    }
+                }
+                Spacer(Modifier.height(10.dp))
+                Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
+                    draft.playerNames.forEachIndexed { idx, name ->
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            PoolBallAvatar(ballNumber = idx + 1, sizeDp = 28)
+                            OutlinedTextField(
+                                value = name,
+                                onValueChange = { onUpdateDraftName(idx, it) },
+                                singleLine = true,
+                                modifier = Modifier.weight(1f),
+                                placeholder = { Text("Player ${idx + 1}", color = c.textMuted) },
+                                shape = RoundedCornerShape(10.dp),
+                                colors = poolTextFieldColors(),
+                                textStyle = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold)
+                            )
+                            if (draft.playerNames.size > 4) {
+                                IconButton(
+                                    onClick = { onRemoveDraftPlayer(idx) },
+                                    modifier = Modifier.size(34.dp)
+                                ) {
+                                    Icon(
+                                        Icons.Outlined.Close,
+                                        contentDescription = "Remove",
+                                        tint = c.textMuted,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        item {
+            FeltCard {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("LEAGUE ROUNDS", style = MaterialTheme.typography.labelMedium, color = primaryAccent)
+                        Spacer(Modifier.height(2.dp))
+                        Text(
+                            text = if (draft.playerNames.size == 5) {
+                                val each = draft.roundCount / 5
+                                "Fair idle rotation: ~$each sit-out(s) each"
+                            } else {
+                                "Editable anytime during play"
+                            },
+                            style = MaterialTheme.typography.bodySmall,
+                            color = c.textSecondary
+                        )
+                    }
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        StepperButton(
+                            icon = Icons.Outlined.Remove,
+                            onClick = {
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                onUpdateDraftRounds(draft.roundCount - 1)
+                            }
+                        )
+                        Box(
+                            modifier = Modifier
+                                .width(50.dp)
+                                .clip(RoundedCornerShape(8.dp))
+                                .background(c.inputBg)
+                                .border(1.dp, c.cardBorder, RoundedCornerShape(8.dp))
+                                .padding(vertical = 8.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = "${draft.roundCount}",
+                                style = MaterialTheme.typography.titleMedium.tabular(),
+                                color = primaryAccent
+                            )
+                        }
+                        StepperButton(
+                            icon = Icons.Outlined.Add,
+                            onClick = {
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                onUpdateDraftRounds(draft.roundCount + 1)
+                            }
+                        )
+                    }
+                }
+            }
+        }
+
+        // Dedicated Prize Pool card with generous breathing room
+        item {
+            FeltCard {
+                Text("WINNER PRIZE POOL (OPTIONAL)", style = MaterialTheme.typography.labelMedium, color = c.gold)
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    text = "Pre-fills the Grand Final trophy payout for All-Time Winnings.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = c.textSecondary
+                )
+                Spacer(Modifier.height(12.dp))
+                OutlinedTextField(
+                    value = draft.prizeAmount,
+                    onValueChange = { onUpdateDraftPrize(it.filter { ch -> ch.isDigit() || ch == '.' }) },
+                    label = { Text("Prize Pool (₹)") },
+                    prefix = {
+                        Text(
+                            "₹ ",
+                            style = MaterialTheme.typography.titleMedium.tabular(),
+                            color = c.gold
+                        )
+                    },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                    shape = RoundedCornerShape(10.dp),
+                    colors = poolTextFieldColors(),
+                    textStyle = MaterialTheme.typography.titleMedium.tabular()
+                )
+                Spacer(Modifier.height(10.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    val presets = listOf("100", "200", "300", "500")
+                    presets.forEach { amt ->
+                        val active = draft.prizeAmount.trim() == amt
+                        Surface(
+                            modifier = Modifier.weight(1f),
+                            shape = RoundedCornerShape(8.dp),
+                            color = if (active) primaryAccent else c.inputBg,
+                            border = BorderStroke(1.dp, if (active) primaryAccent else c.cardBorder),
+                            onClick = {
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                onUpdateDraftPrize(amt)
+                            }
+                        ) {
+                            Text(
+                                text = "₹$amt",
+                                style = MaterialTheme.typography.labelSmall.tabular(),
+                                color = if (active) c.onAccent else c.textPrimary,
+                                textAlign = TextAlign.Center,
+                                modifier = Modifier.padding(vertical = 8.dp)
+                            )
+                        }
+                    }
+                    Surface(
+                        modifier = Modifier.weight(1.1f),
+                        shape = RoundedCornerShape(8.dp),
+                        color = c.inputBg,
+                        border = BorderStroke(1.dp, c.cardBorder),
+                        onClick = {
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            onUpdateDraftPrize("")
+                        }
+                    ) {
+                        Text(
+                            text = "CLEAR",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = c.textSecondary,
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier.padding(vertical = 8.dp)
+                        )
+                    }
+                }
+            }
+        }
+
+        item {
+            Spacer(Modifier.height(4.dp))
+            Button(
+                onClick = {
+                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                    onStartTournament()
+                },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(56.dp),
+                shape = RoundedCornerShape(14.dp),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = primaryAccent,
+                    contentColor = c.onAccent
+                ),
+                elevation = ButtonDefaults.buttonElevation(defaultElevation = 0.dp, pressedElevation = 0.dp)
+            ) {
+                Icon(Icons.Outlined.PlayArrow, contentDescription = null, modifier = Modifier.size(22.dp))
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    text = "START TOURNAMENT",
+                    style = MaterialTheme.typography.labelLarge.copy(
+                        fontWeight = FontWeight.Black,
+                        fontSize = 14.sp,
+                        letterSpacing = 1.1.sp
+                    )
+                )
+            }
+            Spacer(Modifier.height(8.dp))
+        }
+    }
+}
+
+@Composable
+private fun StepperButton(
+    icon: ImageVector,
+    onClick: () -> Unit,
+    sizeDp: Int = 34
+) {
+    val c = PoolTheme.colors
+    val accent = c.accent
+    Surface(
+        shape = RoundedCornerShape(8.dp),
+        color = c.cardRaised,
+        border = BorderStroke(1.dp, c.cardBorderStrong),
+        onClick = onClick
+    ) {
+        Box(
+            modifier = Modifier.size(sizeDp.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(icon, contentDescription = null, tint = accent, modifier = Modifier.size(18.dp))
+        }
+    }
+}
+
+@Composable
+private fun ActiveTournamentView(
+    tournament: TournamentState,
+    standings: List<StandingRow>,
+    onRecordWinner: (String, Int?) -> Unit,
+    onUpdateRound: (RoundMatch) -> Unit,
+    onAddExtraRound: () -> Unit,
+    onSetActiveRoundCount: (Int) -> Unit,
+    onDeleteRound: (String) -> Unit,
+    onReshuffleUnplayed: () -> Unit,
+    onRenamePlayer: (String, String) -> Unit,
+    onUpdateTitle: (String) -> Unit,
+    onRecordTiebreaker: (String, String, String, String) -> Unit,
+    onClearTiebreaker: (String, String) -> Unit,
+    onGoToBracket: () -> Unit,
+    onStartPlayoffs: () -> Unit,
+    onArchiveTournament: (Boolean) -> Unit,
+    onDiscardTournament: () -> Unit
+) {
+    val c = PoolTheme.colors
+    val haptic = LocalHapticFeedback.current
+    val primaryAccent = c.accent
+    val listState = rememberLazyListState()
+    val scope = rememberCoroutineScope()
+
+    val playersById = remember(tournament.players) { tournament.players.associateBy { it.id } }
+    val ballNumberById = remember(tournament.players) {
+        tournament.players.mapIndexed { idx, p -> p.id to (idx + 1) }.toMap()
+    }
+    val playedCount = tournament.rounds.count { it.isPlayed }
+    val totalCount = tournament.rounds.size
+    val nextUnplayedIndex = tournament.rounds.indexOfFirst { !it.isPlayed }
+    val progress = if (totalCount > 0) playedCount.toFloat() / totalCount.toFloat() else 0f
+    val hasCutoffTie = remember(standings) { TournamentEngine.hasCutoffTie(standings) }
+    val tiebreakerMatchups = remember(tournament.players, tournament.rounds, tournament.tiebreakerMatches, playedCount, totalCount) {
+        if (playedCount == totalCount && totalCount > 0) {
+            TournamentEngine.buildTiebreakerMatchups(
+                tournament.players,
+                tournament.rounds,
+                tournament.tiebreakerMatches
+            )
+        } else {
+            tournament.tiebreakerMatches.filter { it.winnerId != null }
+        }
+    }
+    val hasPendingTiebreaker = tiebreakerMatchups.any { it.winnerId == null }
+    val hasIdle = tournament.players.size == 5
+
+    var editingRound by remember { mutableStateOf<RoundMatch?>(null) }
+    var renamingPlayer by remember { mutableStateOf<Player?>(null) }
+    var showTitleDialog by remember { mutableStateOf(false) }
+    var showFinishMenu by remember { mutableStateOf(false) }
+    var confirmDiscard by remember { mutableStateOf(false) }
+
+    LazyColumn(
+        state = listState,
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 32.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        // Header status card
+        item(key = "header") {
+            FeltCard(borderColor = c.cardBorderStrong) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .clickable { showTitleDialog = true }
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(
+                                text = tournament.title.ifBlank { "${tournament.players.size}P League" },
+                                style = MaterialTheme.typography.titleMedium,
+                                color = c.textPrimary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Spacer(Modifier.width(6.dp))
+                            Icon(
+                                Icons.Outlined.Edit,
+                                contentDescription = "Rename tournament",
+                                tint = c.textMuted,
+                                modifier = Modifier.size(14.dp)
+                            )
+                        }
+                        Spacer(Modifier.height(2.dp))
+                        Text(
+                            text = "$playedCount / $totalCount rounds played • ${tournament.players.size} players",
+                            style = MaterialTheme.typography.bodySmall.tabular(),
+                            color = c.textSecondary
+                        )
+                    }
+                    IconButton(
+                        onClick = { showFinishMenu = true },
+                        modifier = Modifier.size(34.dp)
+                    ) {
+                        Icon(
+                            Icons.Outlined.Archive,
+                            contentDescription = "Archive or new tournament",
+                            tint = primaryAccent,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+                }
+                Spacer(Modifier.height(10.dp))
+                LinearProgressIndicator(
+                    progress = { progress },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(6.dp)
+                        .clip(RoundedCornerShape(3.dp)),
+                    color = if (playedCount == totalCount) c.win else primaryAccent,
+                    trackColor = c.inputBg
+                )
+            }
+        }
+
+        // Standings Card
+        item(key = "standings") {
+            FeltCard(containerColor = c.card) {
+                SectionHeader(
+                    title = "Live Standings",
+                    trailing = {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            if (nextUnplayedIndex >= 0) {
+                                val nextRd = tournament.rounds[nextUnplayedIndex].roundNumber
+                                Surface(
+                                    shape = RoundedCornerShape(6.dp),
+                                    color = c.cardRaised,
+                                    border = BorderStroke(1.dp, c.cardBorderStrong),
+                                    onClick = {
+                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        scope.launch {
+                                            // Offset by dynamic tiebreaker card item when visible
+                                            val tbOffset = if (tiebreakerMatchups.isNotEmpty() && tournament.playoffs == null) 1 else 0
+                                            listState.animateScrollToItem(4 + tbOffset + nextUnplayedIndex)
+                                        }
+                                    }
+                                ) {
+                                    Text(
+                                        text = "RD $nextRd ↓",
+                                        style = MaterialTheme.typography.labelSmall.tabular(),
+                                        color = primaryAccent,
+                                        modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp)
+                                    )
+                                }
+                            }
+                            if (hasCutoffTie) {
+                                StatusBadge(
+                                    text = "TIE",
+                                    textColor = c.gold,
+                                    bgColor = c.goldSoft,
+                                    borderColor = c.goldBorder.copy(alpha = 0.5f)
+                                )
+                            } else if (tournament.players.size > 4) {
+                                StatusBadge(
+                                    text = "TOP 4",
+                                    textColor = c.win,
+                                    bgColor = c.winSoft
+                                )
+                            }
+                        }
+                    }
+                )
+                Spacer(Modifier.height(10.dp))
+
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 4.dp, vertical = 2.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text("#", style = MaterialTheme.typography.labelSmall, modifier = Modifier.width(28.dp))
+                    Text("PLAYER", style = MaterialTheme.typography.labelSmall, modifier = Modifier.weight(1f))
+                    Text("PTS", style = MaterialTheme.typography.labelSmall, textAlign = TextAlign.End, modifier = Modifier.width(34.dp))
+                    Text("W-L", style = MaterialTheme.typography.labelSmall, textAlign = TextAlign.End, modifier = Modifier.width(42.dp))
+                    Text("WIN%", style = MaterialTheme.typography.labelSmall, textAlign = TextAlign.End, modifier = Modifier.width(44.dp))
+                    if (hasIdle) {
+                        Text("IDL", style = MaterialTheme.typography.labelSmall, textAlign = TextAlign.End, modifier = Modifier.width(28.dp))
+                    }
+                }
+                Spacer(Modifier.height(4.dp))
+                SubtleDivider()
+
+                standings.forEachIndexed { idx, row ->
+                    val eliminatedZone = tournament.players.size > 4 && idx >= 4
+                    val ballNum = ballNumberById[row.playerId] ?: (idx + 1)
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(
+                                if (eliminatedZone) c.dangerSoft.copy(alpha = 0.55f)
+                                else Color.Transparent
+                            )
+                            .clickable { playersById[row.playerId]?.let { renamingPlayer = it } }
+                            .padding(horizontal = 4.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Box(modifier = Modifier.width(28.dp)) {
+                            RankCircle(rank = row.rank, sizeDp = 22)
+                        }
+                        PoolBallAvatar(ballNumber = ballNum, sizeDp = 20)
+                        Spacer(Modifier.width(7.dp))
+                        Row(
+                            modifier = Modifier.weight(1f),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(5.dp)
+                        ) {
+                            Text(
+                                text = row.playerName,
+                                style = MaterialTheme.typography.bodyMedium.copy(
+                                    fontWeight = if (idx == 0) FontWeight.Bold else FontWeight.SemiBold
+                                ),
+                                color = if (eliminatedZone) c.textSecondary else c.textPrimary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f, fill = false)
+                            )
+                            RankRewardBadge(
+                                rank = row.rank,
+                                totalPlayers = standings.size,
+                                sizeDp = 16
+                            )
+                        }
+                        Text(
+                            text = "${row.points}",
+                            style = MaterialTheme.typography.titleMedium.tabular(),
+                            color = when {
+                                idx == 0 -> c.gold
+                                eliminatedZone -> c.danger
+                                else -> c.textPrimary
+                            },
+                            textAlign = TextAlign.End,
+                            modifier = Modifier.width(34.dp)
+                        )
+                        Text(
+                            text = "${row.wins}-${row.losses}",
+                            style = MaterialTheme.typography.bodySmall.tabular(),
+                            color = c.textSecondary,
+                            textAlign = TextAlign.End,
+                            modifier = Modifier.width(42.dp)
+                        )
+                        Text(
+                            text = formatWinPct(row.winPct),
+                            style = MaterialTheme.typography.bodySmall.tabular(),
+                            color = c.textSecondary,
+                            textAlign = TextAlign.End,
+                            modifier = Modifier.width(44.dp)
+                        )
+                        if (hasIdle) {
+                            Text(
+                                text = "${row.idleCount}",
+                                style = MaterialTheme.typography.bodySmall.tabular(),
+                                color = c.textMuted,
+                                textAlign = TextAlign.End,
+                                modifier = Modifier.width(28.dp)
+                            )
+                        }
+                    }
+                    if (idx == 3 && tournament.players.size > 4) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = 2.dp)
+                                .height(1.dp)
+                                .background(c.danger.copy(alpha = 0.45f))
+                        )
+                    } else if (idx < standings.lastIndex) {
+                        SubtleDivider()
+                    }
+                }
+            }
+        }
+
+        // Tiebreaker Match Card (appears when league finishes with ties or after any tiebreaker is logged)
+        if (tiebreakerMatchups.isNotEmpty() && tournament.playoffs == null) {
+            item(key = "tiebreakers") {
+                TiebreakerSectionCard(
+                    matchups = tiebreakerMatchups,
+                    playersById = playersById,
+                    ballNumberById = ballNumberById,
+                    onPickWinner = onRecordTiebreaker,
+                    onClearWinner = onClearTiebreaker,
+                    onSkipManualSeed = onGoToBracket
+                )
+            }
+        }
+
+        // Playoffs CTA
+        item(key = "playoffs_cta") {
+            val playoffsActive = tournament.playoffs != null
+            val ready = playedCount == totalCount && totalCount > 0
+            Button(
+                onClick = {
+                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    if (playoffsActive) onGoToBracket() else onStartPlayoffs()
+                },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(50.dp),
+                shape = RoundedCornerShape(12.dp),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = if (ready || playoffsActive) primaryAccent else c.cardRaised,
+                    contentColor = if (ready || playoffsActive) c.onAccent else primaryAccent
+                ),
+                border = if (!ready && !playoffsActive) BorderStroke(1.dp, c.cardBorderStrong) else null
+            ) {
+                Icon(Icons.Outlined.EmojiEvents, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    text = when {
+                        playoffsActive && tournament.playoffs?.isComplete == true -> "VIEW GRAND FINAL RESULT"
+                        playoffsActive -> "OPEN PLAYOFF BRACKET"
+                        hasPendingTiebreaker -> "RESOLVE TIEBREAKERS OR SKIP"
+                        ready -> "PROCEED TO TOP 4 PLAYOFFS"
+                        else -> "PROCEED TO TOP 4 PLAYOFFS"
+                    },
+                    style = MaterialTheme.typography.labelLarge
+                )
+            }
+        }
+
+        // Rounds toolbar
+        item(key = "rounds_header") {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                SectionHeader(
+                    title = "League Rounds ($totalCount)",
+                    trailing = {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            StepperButton(
+                                icon = Icons.Outlined.Remove,
+                                onClick = { if (totalCount > 1) onSetActiveRoundCount(totalCount - 1) },
+                                sizeDp = 28
+                            )
+                            Text(
+                                text = "$totalCount",
+                                style = MaterialTheme.typography.labelLarge.tabular(),
+                                color = primaryAccent,
+                                modifier = Modifier.padding(horizontal = 4.dp)
+                            )
+                            StepperButton(
+                                icon = Icons.Outlined.Add,
+                                onClick = { onAddExtraRound() },
+                                sizeDp = 28
+                            )
+                        }
+                    }
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    OutlinedButton(
+                        onClick = {
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            onReshuffleUnplayed()
+                        },
+                        modifier = Modifier.weight(1f),
+                        shape = RoundedCornerShape(10.dp),
+                        border = BorderStroke(1.dp, c.cardBorderStrong),
+                        colors = ButtonDefaults.outlinedButtonColors(contentColor = c.textPrimary),
+                        contentPadding = PaddingValues(vertical = 8.dp)
+                    ) {
+                        Icon(Icons.Outlined.Shuffle, contentDescription = null, modifier = Modifier.size(16.dp), tint = primaryAccent)
+                        Spacer(Modifier.width(6.dp))
+                        Text("SHUFFLE UNPLAYED", style = MaterialTheme.typography.labelSmall, color = c.textPrimary)
+                    }
+                    OutlinedButton(
+                        onClick = {
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            onAddExtraRound()
+                        },
+                        modifier = Modifier.weight(1f),
+                        shape = RoundedCornerShape(10.dp),
+                        border = BorderStroke(1.dp, c.cardBorderStrong),
+                        colors = ButtonDefaults.outlinedButtonColors(contentColor = primaryAccent),
+                        contentPadding = PaddingValues(vertical = 8.dp)
+                    ) {
+                        Icon(Icons.Outlined.Add, contentDescription = null, modifier = Modifier.size(16.dp), tint = primaryAccent)
+                        Spacer(Modifier.width(6.dp))
+                        Text("ADD ROUND", style = MaterialTheme.typography.labelSmall, color = primaryAccent)
+                    }
+                }
+            }
+        }
+
+        // Round cards
+        items(items = tournament.rounds, key = { it.id }) { round ->
+            RoundCard(
+                round = round,
+                playersById = playersById,
+                ballNumberById = ballNumberById,
+                onSelectWinner = { teamIdx ->
+                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    onRecordWinner(round.id, teamIdx)
+                },
+                onEditClick = { editingRound = round }
+            )
+        }
+    }
+
+    editingRound?.let { target ->
+        RoundEditorDialog(
+            round = target,
+            playersById = playersById,
+            ballNumberById = ballNumberById,
+            canDelete = tournament.rounds.size > 1,
+            onDismiss = { editingRound = null },
+            onSave = { updated ->
+                onUpdateRound(updated)
+                editingRound = null
+            },
+            onDelete = {
+                onDeleteRound(target.id)
+                editingRound = null
+            }
+        )
+    }
+
+    renamingPlayer?.let { p ->
+        var text by remember(p.id) { mutableStateOf(p.name) }
+        AlertDialog(
+            onDismissRequest = { renamingPlayer = null },
+            containerColor = c.card,
+            title = { Text("Rename Player", style = MaterialTheme.typography.titleMedium, color = c.textPrimary) },
+            text = {
+                OutlinedTextField(
+                    value = text,
+                    onValueChange = { text = it },
+                    singleLine = true,
+                    colors = poolTextFieldColors(),
+                    shape = RoundedCornerShape(10.dp),
+                    modifier = Modifier.fillMaxWidth()
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    onRenamePlayer(p.id, text)
+                    renamingPlayer = null
+                }) {
+                    Text("SAVE", color = primaryAccent, fontWeight = FontWeight.Bold)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { renamingPlayer = null }) {
+                    Text("CANCEL", color = c.textSecondary)
+                }
+            }
+        )
+    }
+
+    if (showTitleDialog) {
+        var text by remember(tournament.id) { mutableStateOf(tournament.title) }
+        AlertDialog(
+            onDismissRequest = { showTitleDialog = false },
+            containerColor = c.card,
+            title = { Text("Tournament Name", style = MaterialTheme.typography.titleMedium, color = c.textPrimary) },
+            text = {
+                OutlinedTextField(
+                    value = text,
+                    onValueChange = { text = it },
+                    singleLine = true,
+                    colors = poolTextFieldColors(),
+                    shape = RoundedCornerShape(10.dp),
+                    modifier = Modifier.fillMaxWidth()
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    onUpdateTitle(text)
+                    showTitleDialog = false
+                }) {
+                    Text("SAVE", color = primaryAccent, fontWeight = FontWeight.Bold)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showTitleDialog = false }) {
+                    Text("CANCEL", color = c.textSecondary)
+                }
+            }
+        )
+    }
+
+    if (showFinishMenu) {
+        AlertDialog(
+            onDismissRequest = { showFinishMenu = false },
+            containerColor = c.card,
+            title = { Text("Tournament Options", style = MaterialTheme.typography.titleMedium, color = c.textPrimary) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        "Save a snapshot to History, start a fresh tournament, or discard the current session.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = c.textSecondary
+                    )
+                    Button(
+                        onClick = {
+                            onArchiveTournament(false)
+                            showFinishMenu = false
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                        colors = ButtonDefaults.buttonColors(containerColor = c.cardRaised, contentColor = c.textPrimary),
+                        shape = RoundedCornerShape(10.dp)
+                    ) {
+                        Text("SAVE SNAPSHOT TO HISTORY")
+                    }
+                    Button(
+                        onClick = {
+                            onArchiveTournament(true)
+                            showFinishMenu = false
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                        colors = ButtonDefaults.buttonColors(containerColor = primaryAccent, contentColor = c.onAccent),
+                        shape = RoundedCornerShape(10.dp)
+                    ) {
+                        Text("ARCHIVE & START NEW")
+                    }
+                    OutlinedButton(
+                        onClick = {
+                            showFinishMenu = false
+                            confirmDiscard = true
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                        border = BorderStroke(1.dp, c.danger.copy(alpha = 0.55f)),
+                        colors = ButtonDefaults.outlinedButtonColors(contentColor = c.danger),
+                        shape = RoundedCornerShape(10.dp)
+                    ) {
+                        Text("DISCARD WITHOUT SAVING")
+                    }
+                }
+            },
+            confirmButton = {},
+            dismissButton = {
+                TextButton(onClick = { showFinishMenu = false }) {
+                    Text("CLOSE", color = c.textSecondary)
+                }
+            }
+        )
+    }
+
+    if (confirmDiscard) {
+        AlertDialog(
+            onDismissRequest = { confirmDiscard = false },
+            containerColor = c.card,
+            title = { Text("Discard Tournament?", style = MaterialTheme.typography.titleMedium, color = c.textPrimary) },
+            text = { Text("This clears the current tournament without saving it to History.", style = MaterialTheme.typography.bodySmall, color = c.textSecondary) },
+            confirmButton = {
+                TextButton(onClick = {
+                    onDiscardTournament()
+                    confirmDiscard = false
+                }) {
+                    Text("DISCARD", color = c.danger, fontWeight = FontWeight.Bold)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmDiscard = false }) {
+                    Text("CANCEL", color = c.textSecondary)
+                }
+            }
+        )
+    }
+}
+
+@Composable
+private fun RoundCard(
+    round: RoundMatch,
+    playersById: Map<String, Player>,
+    ballNumberById: Map<String, Int>,
+    onSelectWinner: (Int) -> Unit,
+    onEditClick: () -> Unit
+) {
+    val c = PoolTheme.colors
+    fun nameOf(id: String) = playersById[id]?.name ?: "?"
+    fun ballOf(id: String) = ballNumberById[id] ?: 8
+    val is6P = round.teamC.isNotEmpty()
+
+    val cardBorder by animateColorAsState(
+        targetValue = if (round.isPlayed) c.cardBorderStrong else c.cardBorder,
+        animationSpec = tween(220),
+        label = "roundBorder"
+    )
+
+    FeltCard(
+        containerColor = c.card,
+        borderColor = cardBorder
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    text = "ROUND ${round.roundNumber.toString().padStart(2, '0')}",
+                    style = MaterialTheme.typography.labelLarge.tabular(),
+                    color = if (round.isPlayed) c.accent else c.textPrimary
+                )
+                if (round.isPlayed) {
+                    StatusBadge("DONE", textColor = c.win, bgColor = c.winSoft)
+                } else {
+                    StatusBadge("TAP WINNER", textColor = c.textSecondary, bgColor = c.cardRaised)
+                }
+            }
+            IconButton(
+                onClick = onEditClick,
+                modifier = Modifier.size(30.dp)
+            ) {
+                Icon(
+                    Icons.Outlined.Edit,
+                    contentDescription = "Edit round ${round.roundNumber}",
+                    tint = c.textSecondary,
+                    modifier = Modifier.size(16.dp)
+                )
+            }
+        }
+
+        Spacer(Modifier.height(10.dp))
+
+        if (!is6P) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                val pA1 = round.teamA.getOrElse(0) { "" }
+                val pA2 = round.teamA.getOrElse(1) { "" }
+                val pB1 = round.teamB.getOrElse(0) { "" }
+                val pB2 = round.teamB.getOrElse(1) { "" }
+                TeamSelectTile(
+                    label = "PAIR A",
+                    player1 = nameOf(pA1),
+                    ball1 = ballOf(pA1),
+                    player2 = nameOf(pA2),
+                    ball2 = ballOf(pA2),
+                    isWinner = round.winnerTeam == 0,
+                    isLoser = round.winnerTeam != null && round.winnerTeam != 0,
+                    onClick = { onSelectWinner(0) },
+                    modifier = Modifier.weight(1f)
+                )
+                Box(
+                    modifier = Modifier
+                        .size(26.dp)
+                        .clip(CircleShape)
+                        .background(c.cardRaised)
+                        .border(1.dp, c.cardBorder, CircleShape),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = "VS",
+                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp, letterSpacing = 0.sp),
+                        color = c.textMuted
+                    )
+                }
+                TeamSelectTile(
+                    label = "PAIR B",
+                    player1 = nameOf(pB1),
+                    ball1 = ballOf(pB1),
+                    player2 = nameOf(pB2),
+                    ball2 = ballOf(pB2),
+                    isWinner = round.winnerTeam == 1,
+                    isLoser = round.winnerTeam != null && round.winnerTeam != 1,
+                    onClick = { onSelectWinner(1) },
+                    modifier = Modifier.weight(1f)
+                )
+            }
+        } else {
+            Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                val teams = listOf(
+                    Triple(0, "PAIR A", round.teamA),
+                    Triple(1, "PAIR B", round.teamB),
+                    Triple(2, "PAIR C", round.teamC)
+                )
+                teams.forEach { (idx, label, team) ->
+                    val isWinner = round.winnerTeam == idx
+                    val isLoser = round.winnerTeam != null && !isWinner
+                    val bg by animateColorAsState(
+                        when {
+                            isWinner -> c.cardRaised
+                            isLoser -> c.inputBg.copy(alpha = 0.65f)
+                            else -> c.inputBg
+                        },
+                        tween(200),
+                        label = "p6bg"
+                    )
+                    val border by animateColorAsState(
+                        when {
+                            isWinner -> c.accent
+                            isLoser -> c.hairline
+                            else -> c.cardBorder
+                        },
+                        tween(200),
+                        label = "p6border"
+                    )
+                    Surface(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(10.dp),
+                        color = bg,
+                        border = BorderStroke(if (isWinner) 1.5.dp else 1.dp, border),
+                        onClick = { onSelectWinner(idx) }
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 12.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Text(
+                                    text = label,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = if (isWinner) c.gold else c.textMuted
+                                )
+                                val id1 = team.getOrElse(0) { "" }
+                                val id2 = team.getOrElse(1) { "" }
+                                PoolBallAvatar(ballNumber = ballOf(id1), sizeDp = 18)
+                                PoolBallAvatar(ballNumber = ballOf(id2), sizeDp = 18)
+                                Text(
+                                    text = "${nameOf(id1)} & ${nameOf(id2)}",
+                                    style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold),
+                                    color = if (isLoser) c.textMuted else c.textPrimary,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                            if (isWinner) {
+                                StatusBadge("+1 PT", textColor = c.onAccent, bgColor = c.accent)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        round.idlePlayerId?.let { idleId ->
+            Spacer(Modifier.height(9.dp))
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                modifier = Modifier
+                    .clip(RoundedCornerShape(8.dp))
+                    .background(c.cardRaised)
+                    .border(1.dp, c.hairline, RoundedCornerShape(8.dp))
+                    .padding(horizontal = 9.dp, vertical = 4.dp)
+            ) {
+                Icon(
+                    Icons.Outlined.Weekend,
+                    contentDescription = null,
+                    tint = c.textMuted,
+                    modifier = Modifier.size(13.dp)
+                )
+                PoolBallAvatar(ballNumber = ballOf(idleId), sizeDp = 16)
+                Text(
+                    text = "IDLE: ${nameOf(idleId)}",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = c.textSecondary
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun TeamSelectTile(
+    label: String,
+    player1: String,
+    ball1: Int,
+    player2: String,
+    ball2: Int,
+    isWinner: Boolean,
+    isLoser: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val c = PoolTheme.colors
+    val winAccent = c.accent
+    val winBg = c.cardRaised
+
+    val bg by animateColorAsState(
+        targetValue = when {
+            isWinner -> winBg
+            isLoser -> c.inputBg.copy(alpha = 0.65f)
+            else -> c.inputBg
+        },
+        animationSpec = tween(220),
+        label = "teamBg"
+    )
+    val borderColor by animateColorAsState(
+        targetValue = when {
+            isWinner -> winAccent
+            isLoser -> c.hairline
+            else -> c.cardBorder
+        },
+        animationSpec = tween(220),
+        label = "teamBorder"
+    )
+
+    Surface(
+        modifier = modifier,
+        shape = RoundedCornerShape(12.dp),
+        color = bg,
+        border = BorderStroke(
+            width = if (isWinner) 1.6.dp else 1.dp,
+            color = borderColor
+        ),
+        onClick = onClick
+    ) {
+        Column(
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(5.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Text(
+                    text = label,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = if (isWinner) winAccent else c.textMuted
+                )
+                if (isWinner) {
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(4.dp))
+                            .background(winAccent)
+                            .padding(horizontal = 5.dp, vertical = 1.dp)
+                    ) {
+                        Text(
+                            text = "+1 PT",
+                            style = MaterialTheme.typography.labelSmall.tabular().copy(
+                                fontSize = 8.5.sp,
+                                letterSpacing = 0.4.sp
+                            ),
+                            color = c.onAccent,
+                            fontWeight = FontWeight.Black
+                        )
+                    }
+                }
+            }
+            PlayerBallRow(name = player1, ballNumber = ball1, muted = isLoser)
+            PlayerBallRow(name = player2, ballNumber = ball2, muted = isLoser)
+        }
+    }
+}
+
+@Composable
+private fun PlayerBallRow(name: String, ballNumber: Int, muted: Boolean) {
+    val c = PoolTheme.colors
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(7.dp)
+    ) {
+        PoolBallAvatar(ballNumber = ballNumber, sizeDp = 19)
+        Text(
+            text = name,
+            style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold),
+            color = if (muted) c.textMuted else c.textPrimary,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+    }
+}
+
+@Composable
+private fun RoundEditorDialog(
+    round: RoundMatch,
+    playersById: Map<String, Player>,
+    ballNumberById: Map<String, Int>,
+    canDelete: Boolean,
+    onDismiss: () -> Unit,
+    onSave: (RoundMatch) -> Unit,
+    onDelete: () -> Unit
+) {
+    val c = PoolTheme.colors
+    val accent = c.accent
+
+    var teamA by remember(round.id) { mutableStateOf(round.teamA.toList()) }
+    var teamB by remember(round.id) { mutableStateOf(round.teamB.toList()) }
+    var teamC by remember(round.id) { mutableStateOf(round.teamC.toList()) }
+    var idleId by remember(round.id) { mutableStateOf(round.idlePlayerId) }
+    var winnerTeam by remember(round.id) { mutableStateOf(round.winnerTeam) }
+    var selectedSlot by remember(round.id) { mutableStateOf<Pair<Int, Int>?>(null) }
+
+    fun nameOf(id: String) = playersById[id]?.name ?: "?"
+    fun ballOf(id: String) = ballNumberById[id] ?: 8
+
+    fun getPlayerAt(slot: Pair<Int, Int>): String? = when (slot.first) {
+        0 -> teamA.getOrNull(slot.second)
+        1 -> teamB.getOrNull(slot.second)
+        2 -> teamC.getOrNull(slot.second)
+        3 -> idleId
+        else -> null
+    }
+
+    fun setPlayerAt(slot: Pair<Int, Int>, pid: String) {
+        when (slot.first) {
+            0 -> teamA = teamA.toMutableList().also { it[slot.second] = pid }
+            1 -> teamB = teamB.toMutableList().also { it[slot.second] = pid }
+            2 -> teamC = teamC.toMutableList().also { it[slot.second] = pid }
+            3 -> idleId = pid
+        }
+    }
+
+    fun onTapSlot(slot: Pair<Int, Int>) {
+        val current = selectedSlot
+        if (current == null) {
+            selectedSlot = slot
+        } else if (current == slot) {
+            selectedSlot = null
+        } else {
+            val p1 = getPlayerAt(current)
+            val p2 = getPlayerAt(slot)
+            if (p1 != null && p2 != null) {
+                setPlayerAt(current, p2)
+                setPlayerAt(slot, p1)
+            }
+            selectedSlot = null
+        }
+    }
+
+    Dialog(onDismissRequest = onDismiss) {
+        Surface(
+            shape = RoundedCornerShape(16.dp),
+            color = c.card,
+            border = BorderStroke(1.dp, c.cardBorderStrong)
+        ) {
+            Column(
+                modifier = Modifier.padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "EDIT ROUND ${round.roundNumber.toString().padStart(2, '0')}",
+                        style = MaterialTheme.typography.titleMedium.tabular(),
+                        color = accent
+                    )
+                    if (canDelete) {
+                        IconButton(onClick = onDelete, modifier = Modifier.size(30.dp)) {
+                            Icon(
+                                Icons.Outlined.Delete,
+                                contentDescription = "Delete round",
+                                tint = c.danger,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+                    }
+                }
+
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Icon(Icons.Outlined.SwapHoriz, contentDescription = null, tint = c.textSecondary, modifier = Modifier.size(15.dp))
+                    Text(
+                        text = if (selectedSlot == null) "Tap any 2 players to swap positions" else "Tap second player to swap",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = if (selectedSlot == null) c.textSecondary else accent
+                    )
+                }
+
+                EditableTeamRow("PAIR A", 0, teamA, selectedSlot, ::nameOf, ::ballOf, ::onTapSlot)
+                EditableTeamRow("PAIR B", 1, teamB, selectedSlot, ::nameOf, ::ballOf, ::onTapSlot)
+                if (teamC.isNotEmpty()) {
+                    EditableTeamRow("PAIR C", 2, teamC, selectedSlot, ::nameOf, ::ballOf, ::onTapSlot)
+                }
+                idleId?.let { id ->
+                    val slot = 3 to 0
+                    val isSel = selectedSlot == slot
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Text("IDLE", style = MaterialTheme.typography.labelSmall, color = c.textMuted, modifier = Modifier.width(50.dp))
+                        Surface(
+                            modifier = Modifier.weight(1f),
+                            shape = RoundedCornerShape(8.dp),
+                            color = if (isSel) c.goldSoft else c.inputBg,
+                            border = BorderStroke(1.dp, if (isSel) c.gold else c.cardBorder),
+                            onClick = { onTapSlot(slot) }
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 9.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(7.dp)
+                            ) {
+                                PoolBallAvatar(ballNumber = ballOf(id), sizeDp = 18)
+                                Text(
+                                    text = nameOf(id),
+                                    style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
+                                    color = if (isSel) c.gold else c.textPrimary
+                                )
+                            }
+                        }
+                    }
+                }
+
+                SubtleDivider()
+                Text("WINNER", style = MaterialTheme.typography.labelSmall, color = c.textSecondary)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    val options = mutableListOf(null to "NONE", 0 to "PAIR A", 1 to "PAIR B")
+                    if (teamC.isNotEmpty()) options += (2 to "PAIR C")
+                    options.forEach { (wVal, wLabel) ->
+                        val active = winnerTeam == wVal
+                        Surface(
+                            modifier = Modifier.weight(1f),
+                            shape = RoundedCornerShape(8.dp),
+                            color = if (active) accent else c.inputBg,
+                            border = BorderStroke(1.dp, if (active) accent else c.cardBorder),
+                            onClick = { winnerTeam = wVal }
+                        ) {
+                            Text(
+                                text = wLabel,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = if (active) c.onAccent else c.textSecondary,
+                                textAlign = TextAlign.Center,
+                                modifier = Modifier.padding(vertical = 8.dp)
+                            )
+                        }
+                    }
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.End
+                ) {
+                    TextButton(onClick = onDismiss) {
+                        Text("CANCEL", color = c.textSecondary)
+                    }
+                    Spacer(Modifier.width(6.dp))
+                    Button(
+                        onClick = {
+                            onSave(
+                                round.copy(
+                                    teamA = teamA,
+                                    teamB = teamB,
+                                    teamC = teamC,
+                                    idlePlayerId = idleId,
+                                    winnerTeam = winnerTeam
+                                )
+                            )
+                        },
+                        colors = ButtonDefaults.buttonColors(containerColor = accent, contentColor = c.onAccent),
+                        shape = RoundedCornerShape(10.dp)
+                    ) {
+                        Text("SAVE", fontWeight = FontWeight.Black)
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun EditableTeamRow(
+    label: String,
+    slotType: Int,
+    ids: List<String>,
+    selectedSlot: Pair<Int, Int>?,
+    nameOf: (String) -> String,
+    ballOf: (String) -> Int,
+    onTapSlot: (Pair<Int, Int>) -> Unit
+) {
+    val c = PoolTheme.colors
+    val accent = c.accent
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        Text(label, style = MaterialTheme.typography.labelSmall, color = accent, modifier = Modifier.width(50.dp))
+        ids.forEachIndexed { idx, pid ->
+            val slot = slotType to idx
+            val isSel = selectedSlot == slot
+            Surface(
+                modifier = Modifier.weight(1f),
+                shape = RoundedCornerShape(8.dp),
+                color = if (isSel) c.goldSoft else c.inputBg,
+                border = BorderStroke(if (isSel) 1.5.dp else 1.dp, if (isSel) c.gold else c.cardBorder),
+                onClick = { onTapSlot(slot) }
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 9.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    PoolBallAvatar(ballNumber = ballOf(pid), sizeDp = 17)
+                    Text(
+                        text = nameOf(pid),
+                        style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
+                        color = if (isSel) c.gold else c.textPrimary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+        }
+    }
+}

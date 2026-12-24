@@ -1,0 +1,744 @@
+package com.suhag.poolleague.data
+
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+import java.util.UUID
+import kotlin.random.Random
+
+object TournamentEngine {
+
+    fun defaultRoundsForPlayerCount(count: Int): Int = when (count) {
+        4 -> 8
+        5 -> 10
+        6 -> 9
+        else -> 10
+    }
+
+    fun defaultTitle(playerCount: Int, nowMillis: Long = System.currentTimeMillis()): String {
+        val fmt = SimpleDateFormat("dd MMM", Locale.getDefault())
+        return "${fmt.format(Date(nowMillis))} • ${playerCount}P League"
+    }
+
+    fun createTournament(
+        playerNames: List<String>,
+        roundCount: Int,
+        prizeAmount: Double = 0.0,
+        random: Random = Random.Default
+    ): TournamentState {
+        val cleanNames = playerNames.map { it.trim() }.filter { it.isNotEmpty() }
+        require(cleanNames.size in 4..6) { "Tournament requires 4, 5, or 6 players." }
+        val players = cleanNames.mapIndexed { idx, name ->
+            Player(id = "p_${idx + 1}_${UUID.randomUUID().toString().take(6)}", name = name)
+        }
+        val safeRounds = roundCount.coerceIn(1, 50)
+        val rounds = generateRounds(
+            players = players,
+            count = safeRounds,
+            startRoundNumber = 1,
+            existingPlayedRounds = emptyList(),
+            random = random
+        )
+        return TournamentState(
+            title = defaultTitle(players.size),
+            players = players,
+            rounds = rounds,
+            prizeAmount = prizeAmount
+        )
+    }
+
+    /**
+     * Generates shuffled balanced rounds for 4, 5, or 6 players:
+     * - 4 players: 2v2 shuffled pairs, minimizing repeated teammate pairings.
+     * - 5 players: 2v2 shuffled pairs + 1 idle player rotated evenly so everyone gets fair playtime.
+     * - 6 players: 3 shuffled pairs (teamA, teamB, teamC), minimizing repeated teammate pairings.
+     */
+    fun generateRounds(
+        players: List<Player>,
+        count: Int,
+        startRoundNumber: Int,
+        existingPlayedRounds: List<RoundMatch>,
+        random: Random = Random.Default
+    ): List<RoundMatch> {
+        if (count <= 0) return emptyList()
+        val ids = players.map { it.id }
+        val n = ids.size
+
+        // Track historical pair counts & idle counts from already-played rounds
+        val pairCount = mutableMapOf<Set<String>, Int>()
+        val idleCount = mutableMapOf<String, Int>().apply { ids.forEach { put(it, 0) } }
+
+        fun addPair(a: String, b: String) {
+            val k = setOf(a, b)
+            pairCount[k] = (pairCount[k] ?: 0) + 1
+        }
+
+        existingPlayedRounds.forEach { r ->
+            if (r.teamA.size == 2) addPair(r.teamA[0], r.teamA[1])
+            if (r.teamB.size == 2) addPair(r.teamB[0], r.teamB[1])
+            if (r.teamC.size == 2) addPair(r.teamC[0], r.teamC[1])
+            r.idlePlayerId?.let { id -> idleCount[id] = (idleCount[id] ?: 0) + 1 }
+        }
+
+        var lastIdleId: String? = existingPlayedRounds.lastOrNull()?.idlePlayerId
+        val result = ArrayList<RoundMatch>(count)
+
+        for (i in 0 until count) {
+            val roundNum = startRoundNumber + i
+            when (n) {
+                4 -> {
+                    val (tA, tB) = pickBest4PlayerSplit(ids, pairCount, random)
+                    addPair(tA[0], tA[1])
+                    addPair(tB[0], tB[1])
+                    result += RoundMatch(roundNumber = roundNum, teamA = tA, teamB = tB)
+                }
+
+                5 -> {
+                    // Pick player with minimum idle count; avoid immediate back-to-back idle when possible
+                    val minIdle = ids.minOf { idleCount[it] ?: 0 }
+                    var candidates = ids.filter { (idleCount[it] ?: 0) == minIdle }
+                    if (candidates.size > 1 && lastIdleId != null) {
+                        val nonRepeat = candidates.filter { it != lastIdleId }
+                        if (nonRepeat.isNotEmpty()) candidates = nonRepeat
+                    }
+                    val chosenIdle = candidates[random.nextInt(candidates.size)]
+                    idleCount[chosenIdle] = (idleCount[chosenIdle] ?: 0) + 1
+                    lastIdleId = chosenIdle
+
+                    val active = ids.filter { it != chosenIdle }
+                    val (tA, tB) = pickBest4PlayerSplit(active, pairCount, random)
+                    addPair(tA[0], tA[1])
+                    addPair(tB[0], tB[1])
+                    result += RoundMatch(
+                        roundNumber = roundNum,
+                        teamA = tA,
+                        teamB = tB,
+                        idlePlayerId = chosenIdle
+                    )
+                }
+
+                6 -> {
+                    val (tA, tB, tC) = pickBest6PlayerSplit(ids, pairCount, random)
+                    addPair(tA[0], tA[1])
+                    addPair(tB[0], tB[1])
+                    addPair(tC[0], tC[1])
+                    result += RoundMatch(
+                        roundNumber = roundNum,
+                        teamA = tA,
+                        teamB = tB,
+                        teamC = tC
+                    )
+                }
+            }
+        }
+        return result
+    }
+
+    private fun pickBest4PlayerSplit(
+        fourIds: List<String>,
+        pairCount: Map<Set<String>, Int>,
+        random: Random
+    ): Pair<List<String>, List<String>> {
+        // There are exactly 3 unique ways to partition 4 players into 2 pairs
+        val p = fourIds
+        val options = listOf(
+            listOf(p[0], p[1]) to listOf(p[2], p[3]),
+            listOf(p[0], p[2]) to listOf(p[1], p[3]),
+            listOf(p[0], p[3]) to listOf(p[1], p[2])
+        ).shuffled(random)
+
+        return options.minBy { (a, b) ->
+            (pairCount[setOf(a[0], a[1])] ?: 0) + (pairCount[setOf(b[0], b[1])] ?: 0)
+        }
+    }
+
+    private fun pickBest6PlayerSplit(
+        sixIds: List<String>,
+        pairCount: Map<Set<String>, Int>,
+        random: Random
+    ): Triple<List<String>, List<String>, List<String>> {
+        // Sample 24 random partitions (exact space is only 15!) — let's check best across all 15 unique partitions!
+        val options = ArrayList<Triple<List<String>, List<String>, List<String>>>(15)
+        val p = sixIds
+        for (i in 1..5) {
+            val pair1 = listOf(p[0], p[i])
+            val rem = p.filterIndexed { idx, _ -> idx != 0 && idx != i }
+            val sub = listOf(
+                listOf(rem[0], rem[1]) to listOf(rem[2], rem[3]),
+                listOf(rem[0], rem[2]) to listOf(rem[1], rem[3]),
+                listOf(rem[0], rem[3]) to listOf(rem[1], rem[2])
+            )
+            sub.forEach { (pair2, pair3) ->
+                options += Triple(pair1, pair2, pair3)
+            }
+        }
+        val shuffled = options.shuffled(random)
+        val best = shuffled.minBy { (a, b, c) ->
+            val ca = pairCount[setOf(a[0], a[1])] ?: 0
+            val cb = pairCount[setOf(b[0], b[1])] ?: 0
+            val cc = pairCount[setOf(c[0], c[1])] ?: 0
+            (ca * ca) + (cb * cb) + (cc * cc)
+        }
+        // Shuffle slot ordering A/B/C so no player stays pinned to slot A
+        val rotated = listOf(best.first, best.second, best.third).shuffled(random)
+        return Triple(rotated[0], rotated[1], rotated[2])
+    }
+
+    fun reshuffleUnplayedRounds(tournament: TournamentState, random: Random = Random.Default): TournamentState {
+        val played = tournament.rounds.filter { it.isPlayed }
+        val unplayedCount = tournament.rounds.count { !it.isPlayed }
+        if (unplayedCount == 0) return tournament
+
+        val regenerated = generateRounds(
+            players = tournament.players,
+            count = unplayedCount,
+            startRoundNumber = played.size + 1,
+            existingPlayedRounds = played,
+            random = random
+        )
+        val renumberedPlayed = played.mapIndexed { idx, r -> r.copy(roundNumber = idx + 1) }
+        return tournament.copy(rounds = renumberedPlayed + regenerated)
+    }
+
+    fun addExtraRound(tournament: TournamentState, random: Random = Random.Default): TournamentState {
+        val nextNum = tournament.rounds.size + 1
+        val extra = generateRounds(
+            players = tournament.players,
+            count = 1,
+            startRoundNumber = nextNum,
+            existingPlayedRounds = tournament.rounds,
+            random = random
+        )
+        return tournament.copy(rounds = tournament.rounds + extra)
+    }
+
+    fun setRoundCount(
+        tournament: TournamentState,
+        newCount: Int,
+        random: Random = Random.Default
+    ): TournamentState {
+        val target = newCount.coerceIn(1, 50)
+        val current = tournament.rounds.size
+        return when {
+            target == current -> tournament
+            target > current -> {
+                val extra = generateRounds(
+                    players = tournament.players,
+                    count = target - current,
+                    startRoundNumber = current + 1,
+                    existingPlayedRounds = tournament.rounds,
+                    random = random
+                )
+                tournament.copy(rounds = tournament.rounds + extra)
+            }
+
+            else -> {
+                // Keep played rounds first, trim unplayed from the end
+                val trimmed = tournament.rounds.take(target)
+                    .mapIndexed { idx, r -> r.copy(roundNumber = idx + 1) }
+                tournament.copy(rounds = trimmed)
+            }
+        }
+    }
+
+    fun deleteRound(tournament: TournamentState, roundId: String): TournamentState {
+        if (tournament.rounds.size <= 1) return tournament
+        val remaining = tournament.rounds
+            .filterNot { it.id == roundId }
+            .mapIndexed { idx, r -> r.copy(roundNumber = idx + 1) }
+        return tournament.copy(rounds = remaining)
+    }
+
+    fun computeStandings(
+        players: List<Player>,
+        rounds: List<RoundMatch>,
+        tiebreakerMatches: List<TiebreakerMatch> = emptyList()
+    ): List<StandingRow> {
+        val points = mutableMapOf<String, Int>()
+        val wins = mutableMapOf<String, Int>()
+        val losses = mutableMapOf<String, Int>()
+        val idle = mutableMapOf<String, Int>()
+        val tbNet = mutableMapOf<String, Int>()
+
+        players.forEach { p ->
+            points[p.id] = 0
+            wins[p.id] = 0
+            losses[p.id] = 0
+            idle[p.id] = 0
+            tbNet[p.id] = 0
+        }
+
+        rounds.forEach { r ->
+            r.idlePlayerId?.let { id ->
+                idle[id] = (idle[id] ?: 0) + 1
+            }
+            val wt = r.winnerTeam ?: return@forEach
+            val winningTeam = when (wt) {
+                0 -> r.teamA
+                1 -> r.teamB
+                2 -> r.teamC
+                else -> emptyList()
+            }
+            val allActive = (r.teamA + r.teamB + r.teamC)
+            val losingTeam = allActive.filter { it !in winningTeam }
+
+            winningTeam.forEach { id ->
+                points[id] = (points[id] ?: 0) + 1
+                wins[id] = (wins[id] ?: 0) + 1
+            }
+            losingTeam.forEach { id ->
+                losses[id] = (losses[id] ?: 0) + 1
+            }
+        }
+
+        // Tiebreaker match results count toward W-L / Win% AND lock winner strictly above loser in same points bucket
+        tiebreakerMatches.forEach { tb ->
+            val w = tb.winnerId ?: return@forEach
+            val l = tb.loserId ?: return@forEach
+            wins[w] = (wins[w] ?: 0) + 1
+            losses[l] = (losses[l] ?: 0) + 1
+            tbNet[w] = (tbNet[w] ?: 0) + 1
+            tbNet[l] = (tbNet[l] ?: 0) - 1
+        }
+
+        val unsorted = players.map { p ->
+            val w = wins[p.id] ?: 0
+            val l = losses[p.id] ?: 0
+            val played = w + l
+            val pct = if (played > 0) (w * 100.0) / played else 0.0
+            StandingRow(
+                playerId = p.id,
+                playerName = p.name,
+                rank = 0,
+                points = points[p.id] ?: 0,
+                wins = w,
+                losses = l,
+                played = played,
+                idleCount = idle[p.id] ?: 0,
+                winPct = pct
+            )
+        }
+
+        val sorted = unsorted.sortedWith(
+            compareByDescending<StandingRow> { it.points }
+                .thenByDescending { tbNet[it.playerId] ?: 0 }
+                .thenByDescending { it.wins }
+                .thenByDescending { it.winPct }
+                .thenBy { it.playerName.lowercase(Locale.getDefault()) }
+        )
+
+        return sorted.mapIndexed { idx, row ->
+            row.copy(rank = idx + 1)
+        }
+    }
+
+    /**
+     * Builds the list of tiebreaker matchups to resolve:
+     * - Always includes any already-logged tiebreakerMatches so users can view/edit/undo them.
+     * - For every league-points tie crossing the Top-4 cutoff (4th slot) OR within Top-4 seeding,
+     *   auto-suggests unresolved pairwise matchups (computed from pure league points so logging a TB doesn't hide the pair).
+     */
+    fun buildTiebreakerMatchups(
+        players: List<Player>,
+        rounds: List<RoundMatch>,
+        existing: List<TiebreakerMatch>
+    ): List<TiebreakerMatch> {
+        // Compute pure league-stage points so ties remain visible even after a TB win is recorded
+        val pureLeague = computeStandings(players, rounds, emptyList())
+        val result = existing.toMutableList()
+        val hasPair: (String, String) -> Boolean = { a, b ->
+            result.any { it.involvesPair(a, b) }
+        }
+
+        // Group by league points
+        val byPoints = pureLeague.groupBy { it.points }
+        val cutoffPts = if (pureLeague.size > 4) pureLeague[3].points else null
+        val top4PointSet = pureLeague.take(4).map { it.points }.toSet()
+
+        byPoints.entries
+            .sortedByDescending { it.key }
+            .forEach { (pts, group) ->
+                if (group.size < 2) return@forEach
+                val crossesCutoff = cutoffPts != null && pts == cutoffPts && pureLeague.count { it.points > pts } < 4 && pureLeague.count { it.points >= pts } > 4
+                val isTop4SeedTie = pts in top4PointSet
+                if (!crossesCutoff && !isTop4SeedTie) return@forEach
+
+                val reason = if (crossesCutoff) "4TH SLOT CUTOFF" else "TOP 4 SEEDING"
+                for (i in 0 until group.size) {
+                    for (j in i + 1 until group.size) {
+                        val a = group[i].playerId
+                        val b = group[j].playerId
+                        if (!hasPair(a, b)) {
+                            result += TiebreakerMatch(
+                                playerAId = a,
+                                playerBId = b,
+                                winnerId = null,
+                                reason = reason
+                            )
+                        }
+                    }
+                }
+            }
+        return result
+    }
+
+    fun hasUnresolvedTiebreakers(
+        players: List<Player>,
+        rounds: List<RoundMatch>,
+        existing: List<TiebreakerMatch>
+    ): Boolean {
+        return buildTiebreakerMatchups(players, rounds, existing).any { it.winnerId == null }
+    }
+
+    /**
+     * Returns true if there is a points tie crossing the Top-4 cutoff (for 5 or 6 players).
+     */
+    fun hasCutoffTie(standings: List<StandingRow>): Boolean {
+        if (standings.size <= 4) return false
+        return standings[3].points == standings[4].points
+    }
+
+    /**
+     * Returns all players tied on points with the 4th-place cutoff score (for tiebreaker selection).
+     */
+    fun cutoffTiedPlayers(standings: List<StandingRow>): List<StandingRow> {
+        if (standings.size <= 4) return emptyList()
+        val cutoffPts = standings[3].points
+        if (standings[4].points != cutoffPts) return emptyList()
+        return standings.filter { it.points == cutoffPts }
+    }
+
+    fun buildInitialBracket(
+        standings: List<StandingRow>,
+        top4IdsOverride: List<String>? = null,
+        manualOverride: Boolean = false
+    ): PlayoffBracket {
+        val top4 = if (top4IdsOverride != null && top4IdsOverride.size == 4) {
+            top4IdsOverride
+        } else {
+            standings.take(4).map { it.playerId }
+        }
+        val allIds = standings.map { it.playerId }
+        val eliminated = allIds.filter { it !in top4 }
+        return PlayoffBracket(
+            seededTop4Ids = top4,
+            eliminatedIds = eliminated,
+            qualifier1 = PlayoffMatch(playerAId = top4[0], playerBId = top4[1]),
+            eliminator = PlayoffMatch(playerAId = top4[2], playerBId = top4[3]),
+            qualifier2 = PlayoffMatch(),
+            grandFinal = PlayoffMatch(),
+            manualOverride = manualOverride
+        )
+    }
+
+    fun setQualifier1Winner(bracket: PlayoffBracket, winnerId: String): PlayoffBracket {
+        val q1 = bracket.qualifier1.copy(winnerId = winnerId)
+        val newFinalA = q1.winnerId
+        val newQ2A = q1.loserId
+
+        val q2Changed = bracket.qualifier2.playerAId != newQ2A
+        val q2 = if (q2Changed) {
+            bracket.qualifier2.copy(
+                playerAId = newQ2A,
+                winnerId = if (bracket.qualifier2.winnerId == bracket.qualifier2.playerBId) {
+                    bracket.qualifier2.winnerId
+                } else {
+                    null
+                }
+            )
+        } else {
+            bracket.qualifier2
+        }
+
+        val finalChanged = bracket.grandFinal.playerAId != newFinalA ||
+            bracket.grandFinal.playerBId != q2.winnerId
+        val gf = if (finalChanged) {
+            PlayoffMatch(playerAId = newFinalA, playerBId = q2.winnerId, winnerId = null)
+        } else {
+            bracket.grandFinal
+        }
+
+        return bracket.copy(qualifier1 = q1, qualifier2 = q2, grandFinal = gf)
+    }
+
+    fun setEliminatorWinner(bracket: PlayoffBracket, winnerId: String): PlayoffBracket {
+        val elim = bracket.eliminator.copy(winnerId = winnerId)
+        val newQ2B = elim.winnerId
+
+        val q2Changed = bracket.qualifier2.playerBId != newQ2B
+        val q2 = if (q2Changed) {
+            bracket.qualifier2.copy(
+                playerBId = newQ2B,
+                winnerId = if (bracket.qualifier2.winnerId == bracket.qualifier2.playerAId) {
+                    bracket.qualifier2.winnerId
+                } else {
+                    null
+                }
+            )
+        } else {
+            bracket.qualifier2
+        }
+
+        val finalChanged = bracket.grandFinal.playerBId != q2.winnerId
+        val gf = if (finalChanged) {
+            bracket.grandFinal.copy(playerBId = q2.winnerId, winnerId = null)
+        } else {
+            bracket.grandFinal
+        }
+
+        return bracket.copy(eliminator = elim, qualifier2 = q2, grandFinal = gf)
+    }
+
+    fun setQualifier2Winner(bracket: PlayoffBracket, winnerId: String): PlayoffBracket {
+        val q2 = bracket.qualifier2.copy(winnerId = winnerId)
+        val newFinalB = q2.winnerId
+        val gf = if (bracket.grandFinal.playerBId != newFinalB) {
+            bracket.grandFinal.copy(playerBId = newFinalB, winnerId = null)
+        } else {
+            bracket.grandFinal
+        }
+        return bracket.copy(qualifier2 = q2, grandFinal = gf)
+    }
+
+    fun setGrandFinalWinner(bracket: PlayoffBracket, winnerId: String): PlayoffBracket {
+        return bracket.copy(grandFinal = bracket.grandFinal.copy(winnerId = winnerId))
+    }
+
+    /**
+     * Computes actual post-playoff finishing order:
+     * - 1st: Grand Final winner
+     * - 2nd: Grand Final loser
+     * - 3rd: Qualifier 2 loser
+     * - 4th: Eliminator loser
+     * - 5th+: Eliminated players ordered by league standings (higher rank/points gets 5th, lowest gets 6th/last)
+     * Falls back to league standings order only if playoffs are not yet complete.
+     */
+    fun computeFinalPlacements(
+        players: List<Player>,
+        standings: List<StandingRow>,
+        playoffs: PlayoffBracket?
+    ): List<FinalPlacement> {
+        val nameById = players.associate { it.id to it.name }
+        val total = players.size
+        if (playoffs == null || !playoffs.isComplete) {
+            return standings.mapIndexed { idx, row ->
+                FinalPlacement(
+                    playerId = row.playerId,
+                    playerName = row.playerName,
+                    finalRank = idx + 1,
+                    totalPlayers = total
+                )
+            }
+        }
+
+        val orderedIds = buildList {
+            playoffs.championId?.let(::add)
+            playoffs.runnerUpId?.let(::add)
+            playoffs.thirdPlaceId?.let(::add)
+            playoffs.fourthPlaceId?.let(::add)
+            // Append remaining players (5th, 6th, ...) strictly in league standings order
+            standings.map { it.playerId }.forEach { pid ->
+                if (pid !in this) add(pid)
+            }
+        }
+        return orderedIds.mapIndexed { idx, pid ->
+            FinalPlacement(
+                playerId = pid,
+                playerName = nameById[pid] ?: standings.firstOrNull { it.playerId == pid }?.playerName ?: "?",
+                finalRank = idx + 1,
+                totalPlayers = total
+            )
+        }
+    }
+
+    /**
+     * Extracts exact post-playoff placements from any snapshot:
+     * - If the user manually overrode finalPlacements inside History, honors that exact order.
+     * - Otherwise, whenever playoffs are complete, ALWAYS derives live from playoff match winners
+     *   (Grand Final -> Qualifier 2 -> Eliminator -> remaining league standings), never trusting stale saved order.
+     * - Falls back to saved finalPlacements or league standings if playoffs are incomplete.
+     */
+    fun extractFinalPlacements(snapshot: TournamentSnapshot): List<FinalPlacement> {
+        if (snapshot.manualFinalPlacementsOverride && snapshot.finalPlacements.isNotEmpty()) {
+            return snapshot.finalPlacements
+        }
+        val effectiveStandings = if (snapshot.tiebreakerMatches.isNotEmpty() && snapshot.rounds.isNotEmpty()) {
+            computeStandings(snapshot.players, snapshot.rounds, snapshot.tiebreakerMatches)
+        } else {
+            snapshot.standings
+        }
+        if (snapshot.playoffs?.isComplete == true) {
+            return computeFinalPlacements(snapshot.players, effectiveStandings, snapshot.playoffs)
+        }
+        if (snapshot.finalPlacements.isNotEmpty()) {
+            return snapshot.finalPlacements
+        }
+        return computeFinalPlacements(snapshot.players, effectiveStandings, snapshot.playoffs)
+    }
+
+    /**
+     * Normalizes a snapshot on load or sync so older/stale finalPlacements and champion/runner-up names
+     * reflect the real saved playoff bracket (unless manually overridden by the user).
+     */
+    fun normalizeSnapshot(snapshot: TournamentSnapshot): TournamentSnapshot {
+        val placements = extractFinalPlacements(snapshot)
+        val champ = placements.firstOrNull { it.finalRank == 1 }?.playerName
+        val runner = placements.firstOrNull { it.finalRank == 2 }?.playerName
+        val hasCompletedPlayoffs = snapshot.playoffs?.isComplete == true
+        return snapshot.copy(
+            finalPlacements = placements,
+            championName = if (hasCompletedPlayoffs || snapshot.manualFinalPlacementsOverride) {
+                champ ?: snapshot.championName
+            } else {
+                snapshot.championName
+            },
+            runnerUpName = if (hasCompletedPlayoffs || snapshot.manualFinalPlacementsOverride) {
+                runner ?: snapshot.runnerUpName
+            } else {
+                snapshot.runnerUpName
+            }
+        )
+    }
+
+    /**
+     * Aggregates cumulative earned placement badges per player (case-insensitive name key)
+     * across all COMPLETED tournaments in History.
+     */
+    fun computeEarnedAwards(history: List<TournamentSnapshot>): Map<String, EarnedAwards> {
+        val map = mutableMapOf<String, EarnedAwards>()
+        history.forEach { snap ->
+            if (snap.isArchivedEarly) return@forEach
+            val placements = extractFinalPlacements(snap)
+            val total = snap.playerCount.coerceAtLeast(placements.size)
+            placements.forEach { fp ->
+                val key = fp.playerName.trim().lowercase(Locale.getDefault())
+                if (key.isEmpty()) return@forEach
+                val cur = map[key] ?: EarnedAwards()
+                val next = when {
+                    fp.finalRank == 1 -> cur.copy(goldCount = cur.goldCount + 1)
+                    fp.finalRank == 2 -> cur.copy(silverCount = cur.silverCount + 1)
+                    fp.finalRank == 3 -> cur.copy(bronzeCount = cur.bronzeCount + 1)
+                    fp.finalRank == 4 -> cur.copy(bucketCount = cur.bucketCount + 1)
+                    fp.finalRank == 5 -> cur.copy(eggplantCount = cur.eggplantCount + 1)
+                    fp.finalRank >= 6 || (total >= 6 && fp.finalRank == total) -> cur.copy(lastCount = cur.lastCount + 1)
+                    else -> cur
+                }
+                map[key] = next
+            }
+        }
+        return map
+    }
+
+    fun createSnapshot(
+        tournament: TournamentState,
+        isArchivedEarly: Boolean = false
+    ): TournamentSnapshot {
+        val standings = computeStandings(tournament.players, tournament.rounds, tournament.tiebreakerMatches)
+        val nameById = tournament.players.associate { it.id to it.name }
+        val finalPlacements = computeFinalPlacements(tournament.players, standings, tournament.playoffs)
+        val championName = tournament.playoffs?.championId?.let { nameById[it] }
+            ?: if (!isArchivedEarly) standings.firstOrNull()?.playerName else null
+        val runnerUpName = tournament.playoffs?.runnerUpId?.let { nameById[it] }
+
+        return TournamentSnapshot(
+            id = tournament.archivedHistoryId ?: UUID.randomUUID().toString(),
+            title = tournament.title.ifBlank { defaultTitle(tournament.players.size, tournament.createdAtMillis) },
+            dateMillis = System.currentTimeMillis(),
+            playerCount = tournament.players.size,
+            championName = championName,
+            runnerUpName = runnerUpName,
+            prizeAmount = tournament.prizeAmount,
+            isArchivedEarly = isArchivedEarly,
+            players = tournament.players,
+            standings = standings,
+            rounds = tournament.rounds,
+            playoffs = tournament.playoffs,
+            finalPlacements = finalPlacements,
+            tiebreakerMatches = tournament.tiebreakerMatches
+        )
+    }
+
+    fun applyTournamentToLeaderboard(
+        existing: List<AllTimePlayer>,
+        tournament: TournamentState,
+        championPrize: Double,
+        runnerUpPrize: Double = 0.0
+    ): List<AllTimePlayer> {
+        // Includes tiebreaker W-L once inside standings!
+        val standings = computeStandings(tournament.players, tournament.rounds, tournament.tiebreakerMatches)
+        val championId = tournament.playoffs?.championId
+        val runnerUpId = tournament.playoffs?.runnerUpId
+
+        // Tally playoff wins/losses too so all-time stats stay accurate
+        val playoffWins = mutableMapOf<String, Int>()
+        val playoffLosses = mutableMapOf<String, Int>()
+        tournament.playoffs?.let { b ->
+            listOf(b.qualifier1, b.eliminator, b.qualifier2, b.grandFinal).forEach { m ->
+                val w = m.winnerId
+                val l = m.loserId
+                if (w != null && l != null) {
+                    playoffWins[w] = (playoffWins[w] ?: 0) + 1
+                    playoffLosses[l] = (playoffLosses[l] ?: 0) + 1
+                }
+            }
+        }
+
+        val mutable = existing.toMutableList()
+        standings.forEach { row ->
+            val pWins = playoffWins[row.playerId] ?: 0
+            val pLosses = playoffLosses[row.playerId] ?: 0
+            val isChamp = row.playerId == championId
+            val isRunnerUp = row.playerId == runnerUpId
+            val addedWinnings = when {
+                isChamp -> championPrize
+                isRunnerUp -> runnerUpPrize
+                else -> 0.0
+            }
+
+            val idx = mutable.indexOfFirst {
+                it.name.trim().equals(row.playerName.trim(), ignoreCase = true)
+            }
+            if (idx >= 0) {
+                val cur = mutable[idx]
+                mutable[idx] = cur.copy(
+                    winnings = cur.winnings + addedWinnings,
+                    allTimePoints = cur.allTimePoints + row.points,
+                    wins = cur.wins + row.wins + pWins,
+                    losses = cur.losses + row.losses + pLosses,
+                    trophies = cur.trophies + if (isChamp) 1 else 0,
+                    winPctOverride = null
+                )
+            } else {
+                mutable += AllTimePlayer(
+                    name = row.playerName.trim(),
+                    winnings = addedWinnings,
+                    allTimePoints = row.points,
+                    wins = row.wins + pWins,
+                    losses = row.losses + pLosses,
+                    trophies = if (isChamp) 1 else 0
+                )
+            }
+        }
+        return sortLeaderboard(mutable)
+    }
+
+    fun sortLeaderboard(
+        list: List<AllTimePlayer>,
+        awardsByPlayer: Map<String, EarnedAwards> = emptyMap()
+    ): List<AllTimePlayer> {
+        return list.sortedWith(
+            compareByDescending<AllTimePlayer> { p ->
+                awardsByPlayer[p.name.trim().lowercase(Locale.getDefault())]?.goldCount ?: 0
+            }
+                .thenByDescending { p ->
+                    awardsByPlayer[p.name.trim().lowercase(Locale.getDefault())]?.silverCount ?: 0
+                }
+                .thenByDescending { p ->
+                    awardsByPlayer[p.name.trim().lowercase(Locale.getDefault())]?.bronzeCount ?: 0
+                }
+                .thenByDescending { it.allTimePoints }
+                .thenByDescending { it.displayWinPct }
+                .thenBy { it.name.lowercase(Locale.getDefault()) }
+        )
+    }
+}

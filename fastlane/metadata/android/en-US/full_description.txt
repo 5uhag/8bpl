@@ -1,0 +1,13 @@
+8BPL is a fast, offline-first Android app for managing IPL-style 8-ball pool leagues with friends—with zero accounts, zero cloud servers, and zero trackers.
+
+Features:
+• Flexible 4, 5, and 6-player formats with shuffled 2v2 pairings and balanced idle rotation for 5-player nights.
+• Editable league rounds: swap players or idle slots, flip winners, add/remove rounds, and reshuffle unplayed fixtures anytime.
+• Playable Tiebreaker Match flow: resolve playoff cutoff or Top-4 seeding ties directly on screen. Tiebreaker frames add +1 Win / +1 Loss to standings and the All-Time Leaderboard and include one-tap swap/undo or manual seed override.
+• IPL-style Top 4 Playoffs: Qualifier 1 (#1 vs #2), Eliminator (#3 vs #4), Qualifier 2, and Grand Final with automatic progression and prize tracking.
+• Custom 3D metallic Canvas trophies (Gold, Silver, Bronze) and playful icon-only badges for 4th (bucket), 5th (eggplant), and 6th/last place.
+• Cumulative All-Time Leaderboard ranked by Gold, Silver, Bronze, Points, and Win %, with inline stat editing and History-backed award counts.
+• Expandable Tournament History with post-playoff standings, manual order fix, logged tiebreakers, round-by-round results, and undo on delete.
+• Offline Local LAN P2P Sync: pair two phones on the same Wi-Fi or mobile hotspot using a 4-digit PIN and reconcile all league data with one tap.
+• Full JSON backup export, share, and import using Android's native file picker.
+• Stark Swiss-brutalist Dark and Light themes with tabular numerals for crisp score alignment.

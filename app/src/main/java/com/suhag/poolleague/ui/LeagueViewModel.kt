@@ -1,0 +1,673 @@
+package com.suhag.poolleague.ui
+
+import android.app.Application
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import com.suhag.poolleague.data.AllTimePlayer
+import com.suhag.poolleague.data.AppData
+import com.suhag.poolleague.data.AppTab
+import com.suhag.poolleague.data.EarnedAwards
+import com.suhag.poolleague.data.LeagueStorage
+import com.suhag.poolleague.data.PlayoffBracket
+import com.suhag.poolleague.data.RoundMatch
+import com.suhag.poolleague.data.SetupDraft
+import com.suhag.poolleague.data.StandingRow
+import com.suhag.poolleague.data.SyncManager
+import com.suhag.poolleague.data.SyncUiState
+import com.suhag.poolleague.data.ThemeMode
+import com.suhag.poolleague.data.TournamentEngine
+import com.suhag.poolleague.data.TournamentSnapshot
+import com.suhag.poolleague.data.TournamentState
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.util.UUID
+
+data class LeagueUiState(
+    val selectedTab: AppTab = AppTab.PLAY,
+    val themeMode: ThemeMode = ThemeMode.DARK,
+    val setupDraft: SetupDraft = SetupDraft(),
+    val activeTournament: TournamentState? = null,
+    val standings: List<StandingRow> = emptyList(),
+    val leaderboard: List<AllTimePlayer> = emptyList(),
+    val history: List<TournamentSnapshot> = emptyList(),
+    val earnedAwardsByPlayer: Map<String, EarnedAwards> = emptyMap()
+)
+
+data class UiMessage(
+    val text: String,
+    val actionLabel: String? = null,
+    val onAction: (() -> Unit)? = null
+)
+
+class LeagueViewModel(application: Application) : AndroidViewModel(application) {
+
+    private val storage = LeagueStorage(application.applicationContext)
+
+    private val _uiState = MutableStateFlow(loadInitialState())
+    val uiState: StateFlow<LeagueUiState> = _uiState.asStateFlow()
+
+    private val _messages = MutableSharedFlow<UiMessage>(extraBufferCapacity = 8)
+    val messages: SharedFlow<UiMessage> = _messages.asSharedFlow()
+
+    private var lastDeletedHistory: TournamentSnapshot? = null
+
+    private val syncManager = SyncManager(
+        scope = viewModelScope,
+        getLocalData = {
+            val s = _uiState.value
+            AppData(
+                schemaVersion = 1,
+                themeMode = s.themeMode,
+                setupDraft = s.setupDraft,
+                activeTournament = s.activeTournament,
+                leaderboard = s.leaderboard,
+                history = s.history
+            )
+        },
+        onDataReconciled = { merged, message ->
+            val standings = merged.activeTournament?.let {
+                TournamentEngine.computeStandings(it.players, it.rounds, it.tiebreakerMatches)
+            } ?: emptyList()
+            updateAndPersist { state ->
+                state.copy(
+                    activeTournament = merged.activeTournament,
+                    standings = standings,
+                    leaderboard = TournamentEngine.sortLeaderboard(merged.leaderboard),
+                    history = merged.history.sortedByDescending { it.dateMillis }
+                )
+            }
+            notify(message)
+        }
+    )
+
+    val syncState: StateFlow<SyncUiState> = syncManager.state
+
+    fun startHostSync() = syncManager.startHosting()
+
+    fun joinSyncSession(pin: String, manualHostIp: String = "") = syncManager.joinSession(pin, manualHostIp)
+
+    fun syncAllData() {
+        val st = syncState.value
+        syncManager.syncNow()
+        if (st.role == com.suhag.poolleague.data.SyncRole.HOST) {
+            notify(
+                if (st.connectedPeers > 0) "Ready — tap Sync on peer phone to pull/push."
+                else "Hosting on PIN ${st.pin}. Share PIN with the other phone."
+            )
+        }
+    }
+
+    fun stopSync() = syncManager.stop()
+
+    override fun onCleared() {
+        super.onCleared()
+        syncManager.stop()
+    }
+
+    private fun loadInitialState(): LeagueUiState {
+        // Synchronous load of tiny local JSON (<2ms) so launch has zero flash or loading screen.
+        val data = storage.loadSync()
+        val active = data.activeTournament
+        val standings = active?.let {
+            TournamentEngine.computeStandings(it.players, it.rounds, it.tiebreakerMatches)
+        } ?: emptyList()
+        // Auto-recompute finalPlacements from real saved playoff brackets on app load
+        val normalizedHistory = data.history
+            .map { TournamentEngine.normalizeSnapshot(it) }
+            .sortedByDescending { it.dateMillis }
+        val awards = TournamentEngine.computeEarnedAwards(normalizedHistory)
+        val sortedLeaderboard = TournamentEngine.sortLeaderboard(
+            data.leaderboard.map { p ->
+                p.copy(trophies = awards[p.name.trim().lowercase()]?.goldCount ?: 0)
+            },
+            awards
+        )
+        return LeagueUiState(
+            selectedTab = AppTab.PLAY,
+            themeMode = data.themeMode,
+            setupDraft = data.setupDraft,
+            activeTournament = active,
+            standings = standings,
+            leaderboard = sortedLeaderboard,
+            history = normalizedHistory,
+            earnedAwardsByPlayer = awards
+        )
+    }
+
+    private fun persistAsync(state: LeagueUiState) {
+        val snapshot = AppData(
+            schemaVersion = 1,
+            themeMode = state.themeMode,
+            setupDraft = state.setupDraft,
+            activeTournament = state.activeTournament,
+            leaderboard = state.leaderboard,
+            history = state.history
+        )
+        viewModelScope.launch(Dispatchers.IO) {
+            storage.saveBlocking(snapshot)
+        }
+    }
+
+    private fun updateAndPersist(transform: (LeagueUiState) -> LeagueUiState) {
+        _uiState.update { current ->
+            val rawNext = transform(current)
+            val next = if (rawNext.history !== current.history || rawNext.leaderboard !== current.leaderboard) {
+                val awards = TournamentEngine.computeEarnedAwards(rawNext.history)
+                val syncedLeaderboard = TournamentEngine.sortLeaderboard(
+                    rawNext.leaderboard.map { p ->
+                        p.copy(trophies = awards[p.name.trim().lowercase()]?.goldCount ?: 0)
+                    },
+                    awards
+                )
+                rawNext.copy(
+                    earnedAwardsByPlayer = awards,
+                    leaderboard = syncedLeaderboard
+                )
+            } else {
+                rawNext
+            }
+            persistAsync(next)
+            next
+        }
+    }
+
+    private fun notify(msg: String, actionLabel: String? = null, onAction: (() -> Unit)? = null) {
+        _messages.tryEmit(UiMessage(text = msg, actionLabel = actionLabel, onAction = onAction))
+    }
+
+    fun selectTab(tab: AppTab) {
+        _uiState.update { it.copy(selectedTab = tab) }
+    }
+
+    fun toggleTheme() {
+        updateAndPersist { state ->
+            val next = if (state.themeMode == ThemeMode.DARK) ThemeMode.LIGHT else ThemeMode.DARK
+            state.copy(themeMode = next)
+        }
+    }
+
+    // ---- Setup Draft ----
+
+    fun updateDraftPlayerName(index: Int, name: String) {
+        updateAndPersist { state ->
+            val names = state.setupDraft.playerNames.toMutableList()
+            if (index in names.indices) {
+                names[index] = name
+            }
+            state.copy(setupDraft = state.setupDraft.copy(playerNames = names))
+        }
+    }
+
+    fun addDraftPlayer() {
+        updateAndPersist { state ->
+            val cur = state.setupDraft.playerNames
+            if (cur.size >= 6) return@updateAndPersist state
+            val newSize = cur.size + 1
+            val defaultRounds = TournamentEngine.defaultRoundsForPlayerCount(newSize)
+            state.copy(
+                setupDraft = state.setupDraft.copy(
+                    playerNames = cur + "",
+                    roundCount = defaultRounds
+                )
+            )
+        }
+    }
+
+    fun removeDraftPlayer(index: Int) {
+        updateAndPersist { state ->
+            val cur = state.setupDraft.playerNames
+            if (cur.size <= 4 || index !in cur.indices) return@updateAndPersist state
+            val updated = cur.toMutableList().apply { removeAt(index) }
+            val defaultRounds = TournamentEngine.defaultRoundsForPlayerCount(updated.size)
+            state.copy(
+                setupDraft = state.setupDraft.copy(
+                    playerNames = updated,
+                    roundCount = defaultRounds
+                )
+            )
+        }
+    }
+
+    fun setDraftPlayerCount(count: Int) {
+        val target = count.coerceIn(4, 6)
+        updateAndPersist { state ->
+            val cur = state.setupDraft.playerNames.toMutableList()
+            while (cur.size < target) cur += ""
+            while (cur.size > target) cur.removeAt(cur.lastIndex)
+            state.copy(
+                setupDraft = state.setupDraft.copy(
+                    playerNames = cur,
+                    roundCount = TournamentEngine.defaultRoundsForPlayerCount(target)
+                )
+            )
+        }
+    }
+
+    fun updateDraftRoundCount(count: Int) {
+        updateAndPersist { state ->
+            state.copy(setupDraft = state.setupDraft.copy(roundCount = count.coerceIn(1, 50)))
+        }
+    }
+
+    fun updateDraftPrize(value: String) {
+        updateAndPersist { state ->
+            state.copy(setupDraft = state.setupDraft.copy(prizeAmount = value))
+        }
+    }
+
+    fun startTournament() {
+        val draft = _uiState.value.setupDraft
+        val names = draft.playerNames.mapIndexed { idx, raw ->
+            raw.trim().ifBlank { "Player ${idx + 1}" }
+        }
+        val uniqueCheck = names.map { it.lowercase() }.toSet()
+        if (uniqueCheck.size != names.size) {
+            notify("Use unique names for each player.")
+            return
+        }
+        val prize = draft.prizeAmount.trim().toDoubleOrNull()?.coerceAtLeast(0.0) ?: 0.0
+        val tournament = TournamentEngine.createTournament(
+            playerNames = names,
+            roundCount = draft.roundCount,
+            prizeAmount = prize
+        )
+        val standings = TournamentEngine.computeStandings(tournament.players, tournament.rounds)
+        updateAndPersist { state ->
+            state.copy(
+                setupDraft = state.setupDraft.copy(playerNames = names),
+                activeTournament = tournament,
+                standings = standings,
+                selectedTab = AppTab.PLAY
+            )
+        }
+        notify("Tournament started (${names.size} players, ${tournament.rounds.size} rounds)")
+    }
+
+    fun updateTournamentTitle(title: String) {
+        updateActive { t -> t.copy(title = title.trim().ifBlank { TournamentEngine.defaultTitle(t.players.size, t.createdAtMillis) }) }
+    }
+
+    fun updateActivePrizePool(champPrize: Double, runnerUpPrize: Double = 0.0) {
+        updateActive { t ->
+            t.copy(
+                prizeAmount = champPrize.coerceAtLeast(0.0),
+                runnerUpPrize = runnerUpPrize.coerceAtLeast(0.0)
+            )
+        }
+    }
+
+    // ---- League Rounds ----
+
+    private fun updateActive(
+        keepPlayoffsIfValid: Boolean = true,
+        transform: (TournamentState) -> TournamentState
+    ) {
+        updateAndPersist { state ->
+            val current = state.activeTournament ?: return@updateAndPersist state
+            val updated = transform(current)
+            val newStandings = TournamentEngine.computeStandings(updated.players, updated.rounds, updated.tiebreakerMatches)
+            val adjusted = if (!keepPlayoffsIfValid) updated.copy(playoffs = null) else updated
+            state.copy(activeTournament = adjusted, standings = newStandings)
+        }
+    }
+
+    fun recordRoundWinner(roundId: String, winnerTeam: Int?) {
+        updateActive { t ->
+            val rounds = t.rounds.map { r ->
+                if (r.id == roundId) {
+                    val toggled = if (r.winnerTeam == winnerTeam) null else winnerTeam
+                    r.copy(winnerTeam = toggled)
+                } else {
+                    r
+                }
+            }
+            t.copy(rounds = rounds)
+        }
+    }
+
+    fun updateRound(updatedRound: RoundMatch) {
+        updateActive { t ->
+            val rounds = t.rounds.map { if (it.id == updatedRound.id) updatedRound else it }
+            t.copy(rounds = rounds)
+        }
+        notify("Round ${updatedRound.roundNumber} updated")
+    }
+
+    fun addExtraRound() {
+        updateActive { t -> TournamentEngine.addExtraRound(t) }
+        val count = _uiState.value.activeTournament?.rounds?.size ?: 0
+        notify("Added Round $count")
+    }
+
+    fun setActiveRoundCount(count: Int) {
+        val target = count.coerceIn(1, 50)
+        updateActive { t -> TournamentEngine.setRoundCount(t, target) }
+        notify("Total rounds set to $target")
+    }
+
+    fun deleteRound(roundId: String) {
+        val curCount = _uiState.value.activeTournament?.rounds?.size ?: 0
+        if (curCount <= 1) {
+            notify("At least 1 round is required.")
+            return
+        }
+        updateActive { t -> TournamentEngine.deleteRound(t, roundId) }
+        notify("Round removed")
+    }
+
+    fun reshuffleUnplayedRounds() {
+        val unplayed = _uiState.value.activeTournament?.rounds?.count { !it.isPlayed } ?: 0
+        if (unplayed == 0) {
+            notify("No unplayed rounds left to shuffle.")
+            return
+        }
+        updateActive { t -> TournamentEngine.reshuffleUnplayedRounds(t) }
+        notify("Shuffled $unplayed unplayed round(s)")
+    }
+
+    fun renameActivePlayer(playerId: String, newName: String) {
+        val clean = newName.trim()
+        if (clean.isEmpty()) return
+        updateActive { t ->
+            val dup = t.players.any { it.id != playerId && it.name.equals(clean, ignoreCase = true) }
+            if (dup) {
+                notify("Player name already exists.")
+                return@updateActive t
+            }
+            t.copy(players = t.players.map { if (it.id == playerId) it.copy(name = clean) else it })
+        }
+    }
+
+    // ---- Tiebreaker Matches ----
+
+    fun recordTiebreakerWinner(
+        playerAId: String,
+        playerBId: String,
+        winnerId: String,
+        reason: String = "PLAYOFF CUTOFF"
+    ) {
+        updateActive { t ->
+            val list = t.tiebreakerMatches.toMutableList()
+            val idx = list.indexOfFirst { it.involvesPair(playerAId, playerBId) }
+            if (idx >= 0) {
+                val cur = list[idx]
+                // Tapping same winner clears it (quick undo); tapping other swaps winner!
+                list[idx] = cur.copy(winnerId = if (cur.winnerId == winnerId) null else winnerId)
+            } else {
+                list += com.suhag.poolleague.data.TiebreakerMatch(
+                    playerAId = playerAId,
+                    playerBId = playerBId,
+                    winnerId = winnerId,
+                    reason = reason
+                )
+            }
+            t.copy(tiebreakerMatches = list)
+        }
+    }
+
+    fun clearTiebreakerWinner(playerAId: String, playerBId: String) {
+        updateActive { t ->
+            val updated = t.tiebreakerMatches.map { tb ->
+                if (tb.involvesPair(playerAId, playerBId)) tb.copy(winnerId = null) else tb
+            }
+            t.copy(tiebreakerMatches = updated)
+        }
+        notify("Tiebreaker cleared")
+    }
+
+    // ---- Playoffs (IPL Top 4) ----
+
+    fun startOrResetPlayoffs(top4IdsOverride: List<String>? = null, manualOverride: Boolean = false) {
+        updateAndPersist { state ->
+            val active = state.activeTournament ?: return@updateAndPersist state
+            val standings = TournamentEngine.computeStandings(active.players, active.rounds, active.tiebreakerMatches)
+            val bracket = TournamentEngine.buildInitialBracket(
+                standings = standings,
+                top4IdsOverride = top4IdsOverride,
+                manualOverride = manualOverride
+            )
+            state.copy(
+                activeTournament = active.copy(playoffs = bracket, trophyAwarded = false),
+                standings = standings,
+                selectedTab = AppTab.BRACKET
+            )
+        }
+        notify("Top 4 Playoffs ready")
+    }
+
+    fun setPlayoffWinner(stage: PlayoffStage, winnerId: String) {
+        updateAndPersist { state ->
+            val active = state.activeTournament ?: return@updateAndPersist state
+            val current = active.playoffs ?: return@updateAndPersist state
+            val updatedBracket: PlayoffBracket = when (stage) {
+                PlayoffStage.QUALIFIER_1 -> TournamentEngine.setQualifier1Winner(current, winnerId)
+                PlayoffStage.ELIMINATOR -> TournamentEngine.setEliminatorWinner(current, winnerId)
+                PlayoffStage.QUALIFIER_2 -> TournamentEngine.setQualifier2Winner(current, winnerId)
+                PlayoffStage.GRAND_FINAL -> TournamentEngine.setGrandFinalWinner(current, winnerId)
+            }
+            state.copy(activeTournament = active.copy(playoffs = updatedBracket))
+        }
+    }
+
+    fun awardTrophyAndFinish(championPrize: Double, runnerUpPrize: Double = 0.0) {
+        var championLabel: String? = null
+        updateAndPersist { state ->
+            val active = state.activeTournament ?: return@updateAndPersist state
+            val playoffs = active.playoffs ?: return@updateAndPersist state
+            val champId = playoffs.championId ?: return@updateAndPersist state
+            if (active.trophyAwarded) return@updateAndPersist state
+
+            val updatedActive = active.copy(
+                prizeAmount = championPrize.coerceAtLeast(0.0),
+                runnerUpPrize = runnerUpPrize.coerceAtLeast(0.0),
+                trophyAwarded = true
+            )
+            val newLeaderboard = TournamentEngine.applyTournamentToLeaderboard(
+                existing = state.leaderboard,
+                tournament = updatedActive,
+                championPrize = championPrize.coerceAtLeast(0.0),
+                runnerUpPrize = runnerUpPrize.coerceAtLeast(0.0)
+            )
+            val snapshot = TournamentEngine.createSnapshot(updatedActive, isArchivedEarly = false)
+            val updatedHistory = (listOf(snapshot) + state.history.filterNot { it.id == snapshot.id })
+                .sortedByDescending { it.dateMillis }
+
+            championLabel = active.players.firstOrNull { it.id == champId }?.name
+
+            state.copy(
+                activeTournament = updatedActive.copy(archivedHistoryId = snapshot.id),
+                leaderboard = newLeaderboard,
+                history = updatedHistory
+            )
+        }
+        championLabel?.let {
+            notify("Trophy awarded to $it! Leaderboard & History updated.")
+        }
+    }
+
+    fun archiveActiveTournament(startFresh: Boolean) {
+        var archived = false
+        updateAndPersist { state ->
+            val active = state.activeTournament ?: return@updateAndPersist state
+            val snapshot = TournamentEngine.createSnapshot(
+                active,
+                isArchivedEarly = active.playoffs?.isComplete != true
+            )
+            val updatedHistory = (listOf(snapshot) + state.history.filterNot { it.id == snapshot.id })
+                .sortedByDescending { it.dateMillis }
+            archived = true
+            state.copy(
+                history = updatedHistory,
+                activeTournament = if (startFresh) null else active.copy(archivedHistoryId = snapshot.id),
+                standings = if (startFresh) emptyList() else state.standings,
+                setupDraft = if (startFresh) {
+                    state.setupDraft.copy(
+                        playerNames = active.players.map { it.name },
+                        roundCount = active.rounds.size
+                    )
+                } else {
+                    state.setupDraft
+                },
+                selectedTab = if (startFresh) AppTab.PLAY else state.selectedTab
+            )
+        }
+        if (archived) {
+            notify(if (startFresh) "Tournament saved to History. Ready for a new one!" else "Snapshot saved to History.")
+        }
+    }
+
+    fun discardActiveTournament() {
+        updateAndPersist { state ->
+            val active = state.activeTournament
+            state.copy(
+                activeTournament = null,
+                standings = emptyList(),
+                setupDraft = active?.let {
+                    state.setupDraft.copy(
+                        playerNames = it.players.map { p -> p.name },
+                        roundCount = it.rounds.size
+                    )
+                } ?: state.setupDraft,
+                selectedTab = AppTab.PLAY
+            )
+        }
+        notify("Tournament cleared")
+    }
+
+    // ---- All-Time Leaderboard ----
+
+    fun addLeaderboardPlayer(name: String) {
+        val clean = name.trim()
+        if (clean.isEmpty()) return
+        val exists = _uiState.value.leaderboard.any { it.name.equals(clean, ignoreCase = true) }
+        if (exists) {
+            notify("$clean is already on the leaderboard.")
+            return
+        }
+        updateAndPersist { state ->
+            val updated = TournamentEngine.sortLeaderboard(
+                state.leaderboard + AllTimePlayer(id = UUID.randomUUID().toString(), name = clean)
+            )
+            state.copy(leaderboard = updated)
+        }
+        notify("Added $clean to leaderboard")
+    }
+
+    fun updateLeaderboardPlayer(player: AllTimePlayer) {
+        updateAndPersist { state ->
+            val updated = TournamentEngine.sortLeaderboard(
+                state.leaderboard.map { if (it.id == player.id) player else it }
+            )
+            state.copy(leaderboard = updated)
+        }
+    }
+
+    fun deleteLeaderboardPlayer(playerId: String) {
+        updateAndPersist { state ->
+            state.copy(leaderboard = state.leaderboard.filterNot { it.id == playerId })
+        }
+        notify("Player removed from leaderboard")
+    }
+
+    // ---- History ----
+
+    fun updateHistoryFinalPlacements(historyId: String, reordered: List<com.suhag.poolleague.data.FinalPlacement>) {
+        val indexed = reordered.mapIndexed { idx, fp ->
+            fp.copy(finalRank = idx + 1, totalPlayers = reordered.size)
+        }
+        updateAndPersist { state ->
+            val updatedHistory = state.history.map { snap ->
+                if (snap.id == historyId) {
+                    snap.copy(
+                        finalPlacements = indexed,
+                        manualFinalPlacementsOverride = true,
+                        championName = indexed.firstOrNull { it.finalRank == 1 }?.playerName ?: snap.championName,
+                        runnerUpName = indexed.firstOrNull { it.finalRank == 2 }?.playerName ?: snap.runnerUpName
+                    )
+                } else {
+                    snap
+                }
+            }
+            state.copy(history = updatedHistory)
+        }
+        notify("Final order updated & Leaderboard refreshed")
+    }
+
+    fun deleteHistoryEntry(historyId: String) {
+        val removed = _uiState.value.history.firstOrNull { it.id == historyId } ?: return
+        lastDeletedHistory = removed
+        updateAndPersist { state ->
+            state.copy(history = state.history.filterNot { it.id == historyId })
+        }
+        notify(
+            msg = "Tournament deleted from history",
+            actionLabel = "UNDO",
+            onAction = { restoreLastDeletedHistory() }
+        )
+    }
+
+    private fun restoreLastDeletedHistory() {
+        val snap = lastDeletedHistory ?: return
+        lastDeletedHistory = null
+        updateAndPersist { state ->
+            if (state.history.any { it.id == snap.id }) return@updateAndPersist state
+            state.copy(history = (listOf(snap) + state.history).sortedByDescending { it.dateMillis })
+        }
+    }
+
+    // ---- Backup Export / Import ----
+
+    fun buildExportJson(): String {
+        val s = _uiState.value
+        val data = AppData(
+            schemaVersion = 1,
+            themeMode = s.themeMode,
+            setupDraft = s.setupDraft,
+            activeTournament = s.activeTournament,
+            leaderboard = s.leaderboard,
+            history = s.history
+        )
+        return storage.encodeBackup(data)
+    }
+
+    fun importBackupJson(rawJson: String) {
+        viewModelScope.launch {
+            val result = withContext(Dispatchers.Default) {
+                storage.decodeBackup(rawJson)
+            }
+            result.onSuccess { data ->
+                val standings = data.activeTournament?.let {
+                    TournamentEngine.computeStandings(it.players, it.rounds, it.tiebreakerMatches)
+                } ?: emptyList()
+                updateAndPersist { state ->
+                    state.copy(
+                        themeMode = data.themeMode,
+                        setupDraft = data.setupDraft,
+                        activeTournament = data.activeTournament,
+                        standings = standings,
+                        leaderboard = TournamentEngine.sortLeaderboard(data.leaderboard),
+                        history = data.history.sortedByDescending { it.dateMillis }
+                    )
+                }
+                notify("Imported ${data.leaderboard.size} player(s) & ${data.history.size} tournament(s)")
+            }.onFailure {
+                notify("Invalid backup JSON file.")
+            }
+        }
+    }
+}
+
+enum class PlayoffStage {
+    QUALIFIER_1,
+    ELIMINATOR,
+    QUALIFIER_2,
+    GRAND_FINAL
+}

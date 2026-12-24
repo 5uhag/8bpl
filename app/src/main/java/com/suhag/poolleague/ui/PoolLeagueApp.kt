@@ -1,0 +1,612 @@
+package com.suhag.poolleague.ui
+
+import android.content.Intent
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.DarkMode
+import androidx.compose.material.icons.outlined.EmojiEvents
+import androidx.compose.material.icons.outlined.FileDownload
+import androidx.compose.material.icons.outlined.FileUpload
+import androidx.compose.material.icons.outlined.History
+import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material.icons.outlined.Leaderboard
+import androidx.compose.material.icons.outlined.LightMode
+import androidx.compose.material.icons.outlined.MoreVert
+import androidx.compose.material.icons.outlined.Share
+import androidx.compose.material.icons.outlined.SportsEsports
+import androidx.compose.material.icons.outlined.SwapHoriz
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Snackbar
+import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import kotlinx.coroutines.Job
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.suhag.poolleague.R
+import com.suhag.poolleague.data.AppTab
+import com.suhag.poolleague.data.ThemeMode
+import com.suhag.poolleague.ui.components.AnimatedLaunchIntro
+import com.suhag.poolleague.ui.components.SyncSessionDialog
+import com.suhag.poolleague.ui.screens.BracketScreen
+import com.suhag.poolleague.ui.screens.HistoryScreen
+import com.suhag.poolleague.ui.screens.LeaderboardScreen
+import com.suhag.poolleague.ui.screens.PlayScreen
+import com.suhag.poolleague.ui.theme.PoolTheme
+import kotlinx.coroutines.launch
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+
+@Composable
+fun PoolLeagueApp(
+    state: LeagueUiState,
+    viewModel: LeagueViewModel
+) {
+    val c = PoolTheme.colors
+    val context = LocalContext.current
+    val haptic = LocalHapticFeedback.current
+    val snackbarHostState = remember { SnackbarHostState() }
+    val scope = rememberCoroutineScope()
+    var showBackupMenu by remember { mutableStateOf(false) }
+    var showSyncDialog by remember { mutableStateOf(false) }
+    var showAboutDialog by remember { mutableStateOf(false) }
+    var showIntro by remember { mutableStateOf(true) }
+    var snackbarJob by remember { mutableStateOf<Job?>(null) }
+    val syncState by viewModel.syncState.collectAsState()
+
+    fun showImmediateSnackbar(msg: UiMessage) {
+        snackbarJob?.cancel()
+        snackbarHostState.currentSnackbarData?.dismiss()
+        snackbarJob = scope.launch {
+            val result = snackbarHostState.showSnackbar(
+                message = msg.text,
+                actionLabel = msg.actionLabel,
+                duration = if (msg.actionLabel != null) SnackbarDuration.Long else SnackbarDuration.Short
+            )
+            if (result == SnackbarResult.ActionPerformed) {
+                msg.onAction?.invoke()
+            }
+        }
+    }
+
+    LaunchedEffect(Unit) {
+        viewModel.messages.collect { msg ->
+            showImmediateSnackbar(msg)
+        }
+    }
+
+    val exportLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("application/json")
+    ) { uri ->
+        if (uri != null) {
+            runCatching {
+                val json = viewModel.buildExportJson()
+                context.contentResolver.openOutputStream(uri)?.use { out ->
+                    out.write(json.toByteArray(Charsets.UTF_8))
+                }
+            }.onSuccess {
+                showImmediateSnackbar(UiMessage("Backup JSON exported"))
+            }.onFailure {
+                showImmediateSnackbar(UiMessage("Export failed"))
+            }
+        }
+    }
+
+    val importLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) {
+            runCatching {
+                context.contentResolver.openInputStream(uri)?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }
+                    ?: ""
+            }.onSuccess { raw ->
+                viewModel.importBackupJson(raw)
+            }.onFailure {
+                showImmediateSnackbar(UiMessage("Could not read file"))
+            }
+        }
+    }
+
+    fun triggerExport() {
+        val stamp = SimpleDateFormat("yyyyMMdd_HHmm", Locale.US).format(Date())
+        exportLauncher.launch("8bpl_backup_$stamp.json")
+    }
+
+    fun triggerShare() {
+        val json = viewModel.buildExportJson()
+        val intent = Intent(Intent.ACTION_SEND).apply {
+            type = "application/json"
+            putExtra(Intent.EXTRA_SUBJECT, "8BPL Backup")
+            putExtra(Intent.EXTRA_TEXT, json)
+        }
+        context.startActivity(Intent.createChooser(intent, "Share 8BPL Backup JSON"))
+    }
+
+    fun triggerImport() {
+        importLauncher.launch(arrayOf("application/json", "text/plain", "*/*"))
+    }
+
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(c.background)
+    ) {
+        Scaffold(
+            modifier = Modifier.fillMaxSize(),
+            containerColor = c.background,
+            contentWindowInsets = WindowInsets(0, 0, 0, 0),
+            snackbarHost = {
+                SnackbarHost(hostState = snackbarHostState) { data ->
+                    Snackbar(
+                        snackbarData = data,
+                        containerColor = c.cardRaised,
+                        contentColor = c.textPrimary,
+                        actionColor = c.accent
+                    )
+                }
+            },
+            topBar = {
+                val accent = c.accent
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(c.chromeSurface)
+                        .windowInsetsPadding(WindowInsets.statusBars)
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(56.dp)
+                            .padding(start = 16.dp, end = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(9.dp)
+                        ) {
+                            Image(
+                                painter = painterResource(id = R.drawable.ic_pool_badge),
+                                contentDescription = "8BPL",
+                                modifier = Modifier.size(34.dp)
+                            )
+                            Column {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    Text(
+                                        text = stringResource(R.string.app_name),
+                                        style = MaterialTheme.typography.titleMedium.copy(
+                                            fontWeight = FontWeight.Black,
+                                            letterSpacing = 1.6.sp,
+                                            fontSize = 16.sp
+                                        ),
+                                        color = c.textPrimary
+                                    )
+                                    if (syncState.isLinked) {
+                                        Box(
+                                            modifier = Modifier
+                                                .size(7.dp)
+                                                .clip(CircleShape)
+                                                .background(c.gold)
+                                        )
+                                    }
+                                }
+                                Text(
+                                    text = if (syncState.isLinked) {
+                                        syncState.statusText.uppercase(Locale.getDefault())
+                                    } else {
+                                        state.selectedTab.label.uppercase(Locale.getDefault())
+                                    },
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = accent
+                                )
+                            }
+                        }
+
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            // Quick phone-to-phone Sync Session button (⇄)
+                            IconButton(
+                                onClick = {
+                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    showSyncDialog = true
+                                }
+                            ) {
+                                Box {
+                                    Icon(
+                                        imageVector = Icons.Outlined.SwapHoriz,
+                                        contentDescription = "Sync Session",
+                                        tint = if (syncState.isLinked) c.gold else c.textSecondary,
+                                        modifier = Modifier.size(21.dp)
+                                    )
+                                    if (syncState.isLinked) {
+                                        Box(
+                                            modifier = Modifier
+                                                .size(7.dp)
+                                                .align(Alignment.TopEnd)
+                                                .clip(CircleShape)
+                                                .background(c.gold)
+                                        )
+                                    }
+                                }
+                            }
+
+                            // Quick persistent Dark / Light toggle
+                            IconButton(
+                                onClick = {
+                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    viewModel.toggleTheme()
+                                }
+                            ) {
+                                Icon(
+                                    imageVector = if (state.themeMode == ThemeMode.DARK) Icons.Outlined.LightMode else Icons.Outlined.DarkMode,
+                                    contentDescription = if (state.themeMode == ThemeMode.DARK) "Switch to Light Mode" else "Switch to Dark Mode",
+                                    tint = if (state.themeMode == ThemeMode.DARK) c.gold else c.textPrimary,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                            }
+
+                            // 3-dot overflow menu (single home for Export / Share / Import)
+                            Box {
+                                IconButton(onClick = { showBackupMenu = true }) {
+                                    Icon(
+                                        Icons.Outlined.MoreVert,
+                                        contentDescription = "Backup options",
+                                        tint = c.textSecondary
+                                    )
+                                }
+                                DropdownMenu(
+                                    expanded = showBackupMenu,
+                                    onDismissRequest = { showBackupMenu = false },
+                                    modifier = Modifier.background(c.card)
+                                ) {
+                                    DropdownMenuItem(
+                                        text = { Text("Export Backup JSON", color = c.textPrimary) },
+                                        leadingIcon = { Icon(Icons.Outlined.FileUpload, null, tint = accent) },
+                                        onClick = {
+                                            showBackupMenu = false
+                                            triggerExport()
+                                        }
+                                    )
+                                    DropdownMenuItem(
+                                        text = { Text("Share Backup JSON", color = c.textPrimary) },
+                                        leadingIcon = { Icon(Icons.Outlined.Share, null, tint = accent) },
+                                        onClick = {
+                                            showBackupMenu = false
+                                            triggerShare()
+                                        }
+                                    )
+                                    DropdownMenuItem(
+                                        text = { Text("Import Backup JSON", color = c.textPrimary) },
+                                        leadingIcon = { Icon(Icons.Outlined.FileDownload, null, tint = c.win) },
+                                        onClick = {
+                                            showBackupMenu = false
+                                            triggerImport()
+                                        }
+                                    )
+                                    HorizontalDivider(thickness = 1.dp, color = c.hairline)
+                                    DropdownMenuItem(
+                                        text = { Text("About", color = c.textPrimary) },
+                                        leadingIcon = { Icon(Icons.Outlined.Info, null, tint = c.textSecondary) },
+                                        onClick = {
+                                            showBackupMenu = false
+                                            showAboutDialog = true
+                                        }
+                                    )
+                                }
+                            }
+                        }
+                    }
+                    HorizontalDivider(thickness = 1.dp, color = c.hairline)
+                }
+            },
+            bottomBar = {
+                PoolBottomNavBar(
+                    selectedTab = state.selectedTab,
+                    onSelectTab = { tab ->
+                        if (tab != state.selectedTab) {
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            viewModel.selectTab(tab)
+                        }
+                    }
+                )
+            }
+        ) { innerPadding ->
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(innerPadding)
+                    .background(c.background)
+            ) {
+                AnimatedContent(
+                    targetState = state.selectedTab,
+                    transitionSpec = {
+                        fadeIn(tween(170)) togetherWith fadeOut(tween(130))
+                    },
+                    label = "tabTransition"
+                ) { tab ->
+                    when (tab) {
+                        AppTab.PLAY -> PlayScreen(
+                            draft = state.setupDraft,
+                            activeTournament = state.activeTournament,
+                            standings = state.standings,
+                            onSelectPlayerCount = viewModel::setDraftPlayerCount,
+                            onUpdateDraftName = viewModel::updateDraftPlayerName,
+                            onAddDraftPlayer = viewModel::addDraftPlayer,
+                            onRemoveDraftPlayer = viewModel::removeDraftPlayer,
+                            onUpdateDraftRounds = viewModel::updateDraftRoundCount,
+                            onUpdateDraftPrize = viewModel::updateDraftPrize,
+                            onStartTournament = viewModel::startTournament,
+                            onRecordWinner = viewModel::recordRoundWinner,
+                            onUpdateRound = viewModel::updateRound,
+                            onAddExtraRound = viewModel::addExtraRound,
+                            onSetActiveRoundCount = viewModel::setActiveRoundCount,
+                            onDeleteRound = viewModel::deleteRound,
+                            onReshuffleUnplayed = viewModel::reshuffleUnplayedRounds,
+                            onRenamePlayer = viewModel::renameActivePlayer,
+                            onUpdateTitle = viewModel::updateTournamentTitle,
+                            onRecordTiebreaker = viewModel::recordTiebreakerWinner,
+                            onClearTiebreaker = viewModel::clearTiebreakerWinner,
+                            onGoToBracket = { viewModel.selectTab(AppTab.BRACKET) },
+                            onStartPlayoffs = { viewModel.startOrResetPlayoffs() },
+                            onArchiveTournament = viewModel::archiveActiveTournament,
+                            onDiscardTournament = viewModel::discardActiveTournament
+                        )
+
+                        AppTab.BRACKET -> BracketScreen(
+                            activeTournament = state.activeTournament,
+                            standings = state.standings,
+                            onGoToPlay = { viewModel.selectTab(AppTab.PLAY) },
+                            onRecordTiebreaker = viewModel::recordTiebreakerWinner,
+                            onClearTiebreaker = viewModel::clearTiebreakerWinner,
+                            onStartOrResetPlayoffs = viewModel::startOrResetPlayoffs,
+                            onSetPlayoffWinner = viewModel::setPlayoffWinner,
+                            onAwardTrophy = viewModel::awardTrophyAndFinish,
+                            onArchiveAndStartNew = { viewModel.archiveActiveTournament(startFresh = true) }
+                        )
+
+                        AppTab.LEADERBOARD -> LeaderboardScreen(
+                            leaderboard = state.leaderboard,
+                            earnedAwardsByPlayer = state.earnedAwardsByPlayer,
+                            onAddPlayer = viewModel::addLeaderboardPlayer,
+                            onUpdatePlayer = viewModel::updateLeaderboardPlayer,
+                            onDeletePlayer = viewModel::deleteLeaderboardPlayer
+                        )
+
+                        AppTab.HISTORY -> HistoryScreen(
+                            history = state.history,
+                            onUpdateFinalPlacements = viewModel::updateHistoryFinalPlacements,
+                            onDeleteEntry = viewModel::deleteHistoryEntry
+                        )
+                    }
+                }
+            }
+        }
+
+        // Fast, non-blocking animated fiery 8BPL intro overlay
+        if (showIntro) {
+            AnimatedLaunchIntro(onFinished = { showIntro = false })
+        }
+
+        if (showSyncDialog) {
+            SyncSessionDialog(
+                syncState = syncState,
+                onDismiss = { showSyncDialog = false },
+                onHost = { viewModel.startHostSync() },
+                onJoin = { pin, ip -> viewModel.joinSyncSession(pin, ip) },
+                onSyncAll = { viewModel.syncAllData() },
+                onDisconnect = { viewModel.stopSync() }
+            )
+        }
+
+        if (showAboutDialog) {
+            val repoUrl = "https://github.com/5uhag/8bpl"
+            AlertDialog(
+                onDismissRequest = { showAboutDialog = false },
+                containerColor = c.card,
+                title = {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Image(
+                            painter = painterResource(id = R.drawable.ic_pool_badge),
+                            contentDescription = "8BPL",
+                            modifier = Modifier.size(34.dp)
+                        )
+                        Column {
+                            Text(
+                                text = "8BPL",
+                                style = MaterialTheme.typography.titleMedium.copy(
+                                    fontWeight = FontWeight.Black,
+                                    letterSpacing = 1.4.sp
+                                ),
+                                color = c.textPrimary
+                            )
+                            Text(
+                                text = "v1.0.0",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = c.gold
+                            )
+                        }
+                    }
+                },
+                text = {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(
+                            text = "Offline-first 8-Ball Pool League & LAN P2P Sync",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = c.textPrimary
+                        )
+                        Text(
+                            text = "License: Apache 2.0",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = c.textSecondary
+                        )
+                        Text(
+                            text = repoUrl,
+                            style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold),
+                            color = c.accent,
+                            modifier = Modifier.clickable {
+                                runCatching {
+                                    val intent = Intent(Intent.ACTION_VIEW, android.net.Uri.parse(repoUrl))
+                                    context.startActivity(intent)
+                                }
+                            }
+                        )
+                    }
+                },
+                confirmButton = {
+                    TextButton(onClick = { showAboutDialog = false }) {
+                        Text("CLOSE", color = c.accent, fontWeight = FontWeight.Bold)
+                    }
+                }
+            )
+        }
+    }
+}
+
+@Composable
+private fun PoolBottomNavBar(
+    selectedTab: AppTab,
+    onSelectTab: (AppTab) -> Unit
+) {
+    val c = PoolTheme.colors
+    val activeColor = c.accent
+    val pillColor = c.navIndicator
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(c.chromeSurface)
+            .windowInsetsPadding(WindowInsets.navigationBars)
+    ) {
+        HorizontalDivider(thickness = 1.dp, color = c.hairline)
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(62.dp)
+                .padding(horizontal = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceEvenly
+        ) {
+            AppTab.entries.forEach { tab ->
+                val selected = tab == selectedTab
+                val icon = when (tab) {
+                    AppTab.PLAY -> Icons.Outlined.SportsEsports
+                    AppTab.BRACKET -> Icons.Outlined.EmojiEvents
+                    AppTab.LEADERBOARD -> Icons.Outlined.Leaderboard
+                    AppTab.HISTORY -> Icons.Outlined.History
+                }
+                val tint by animateColorAsState(
+                    targetValue = if (selected) activeColor else c.textMuted,
+                    animationSpec = tween(180),
+                    label = "navTint"
+                )
+                val bg by animateColorAsState(
+                    targetValue = if (selected) pillColor else Color.Transparent,
+                    animationSpec = tween(180),
+                    label = "navPill"
+                )
+                val interactionSource = remember { MutableInteractionSource() }
+
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(44.dp)
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(bg)
+                        .animateContentSize(tween(180))
+                        .clickable(
+                            interactionSource = interactionSource,
+                            indication = null,
+                            onClick = { onSelectTab(tab) }
+                        ),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.Center
+                    ) {
+                        Icon(
+                            imageVector = icon,
+                            contentDescription = tab.label,
+                            tint = tint,
+                            modifier = Modifier.size(20.dp)
+                        )
+                        Spacer(Modifier.height(2.dp))
+                        Text(
+                            text = tab.label.uppercase(Locale.getDefault()),
+                            style = MaterialTheme.typography.labelSmall.copy(
+                                fontSize = 9.5.sp,
+                                fontWeight = if (selected) FontWeight.Black else FontWeight.SemiBold,
+                                letterSpacing = 0.45.sp
+                            ),
+                            color = tint,
+                            maxLines = 1
+                        )
+                    }
+                }
+            }
+        }
+    }
+}

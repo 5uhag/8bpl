@@ -1,0 +1,1 @@
+Offline-first 8-ball pool league manager with LAN P2P sync.

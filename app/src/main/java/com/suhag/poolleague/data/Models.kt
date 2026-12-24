@@ -1,0 +1,201 @@
+package com.suhag.poolleague.data
+
+import kotlinx.serialization.Serializable
+import java.util.UUID
+
+@Serializable
+enum class ThemeMode {
+    DARK,
+    LIGHT
+}
+
+@Serializable
+data class AppData(
+    val schemaVersion: Int = 1,
+    val themeMode: ThemeMode = ThemeMode.DARK,
+    val setupDraft: SetupDraft = SetupDraft(),
+    val activeTournament: TournamentState? = null,
+    val leaderboard: List<AllTimePlayer> = emptyList(),
+    val history: List<TournamentSnapshot> = emptyList()
+)
+
+@Serializable
+data class SetupDraft(
+    val playerNames: List<String> = listOf("", "", "", "", ""),
+    val roundCount: Int = 10,
+    val prizeAmount: String = "0"
+)
+
+@Serializable
+data class Player(
+    val id: String = UUID.randomUUID().toString(),
+    val name: String
+)
+
+/**
+ * Represents one round in the league stage.
+ * - 4 players: teamA (2) vs teamB (2), teamC empty, idlePlayerId null. winnerTeam: 0 or 1.
+ * - 5 players: teamA (2) vs teamB (2), teamC empty, idlePlayerId = 1 player. winnerTeam: 0 or 1.
+ * - 6 players: teamA (2), teamB (2), teamC (2) — 3 shuffled pairs. winnerTeam: 0, 1, or 2.
+ */
+@Serializable
+data class RoundMatch(
+    val id: String = UUID.randomUUID().toString(),
+    val roundNumber: Int,
+    val teamA: List<String>,
+    val teamB: List<String>,
+    val teamC: List<String> = emptyList(),
+    val idlePlayerId: String? = null,
+    val winnerTeam: Int? = null
+) {
+    val isPlayed: Boolean get() = winnerTeam != null
+}
+
+@Serializable
+data class PlayoffMatch(
+    val playerAId: String? = null,
+    val playerBId: String? = null,
+    val winnerId: String? = null
+) {
+    val isReady: Boolean get() = playerAId != null && playerBId != null
+    val loserId: String?
+        get() = when {
+            winnerId == null -> null
+            winnerId == playerAId -> playerBId
+            winnerId == playerBId -> playerAId
+            else -> null
+        }
+}
+
+@Serializable
+data class PlayoffBracket(
+    val seededTop4Ids: List<String> = emptyList(),
+    val eliminatedIds: List<String> = emptyList(),
+    val qualifier1: PlayoffMatch = PlayoffMatch(),
+    val eliminator: PlayoffMatch = PlayoffMatch(),
+    val qualifier2: PlayoffMatch = PlayoffMatch(),
+    val grandFinal: PlayoffMatch = PlayoffMatch(),
+    val manualOverride: Boolean = false
+) {
+    val championId: String? get() = grandFinal.winnerId
+    val runnerUpId: String? get() = grandFinal.loserId
+    val thirdPlaceId: String? get() = qualifier2.loserId
+    val fourthPlaceId: String? get() = eliminator.loserId
+    val isComplete: Boolean get() = championId != null
+}
+
+@Serializable
+data class TiebreakerMatch(
+    val id: String = UUID.randomUUID().toString(),
+    val playerAId: String,
+    val playerBId: String,
+    val winnerId: String? = null,
+    val reason: String = "PLAYOFF CUTOFF"
+) {
+    val loserId: String?
+        get() = when {
+            winnerId == null -> null
+            winnerId == playerAId -> playerBId
+            winnerId == playerBId -> playerAId
+            else -> null
+        }
+
+    fun involvesPair(a: String, b: String): Boolean =
+        (playerAId == a && playerBId == b) || (playerAId == b && playerBId == a)
+}
+
+@Serializable
+data class TournamentState(
+    val id: String = UUID.randomUUID().toString(),
+    val title: String = "",
+    val createdAtMillis: Long = System.currentTimeMillis(),
+    val players: List<Player>,
+    val rounds: List<RoundMatch>,
+    val playoffs: PlayoffBracket? = null,
+    val prizeAmount: Double = 0.0,
+    val runnerUpPrize: Double = 0.0,
+    val trophyAwarded: Boolean = false,
+    val archivedHistoryId: String? = null,
+    val tiebreakerMatches: List<TiebreakerMatch> = emptyList()
+)
+
+@Serializable
+data class StandingRow(
+    val playerId: String,
+    val playerName: String,
+    val rank: Int,
+    val points: Int,
+    val wins: Int,
+    val losses: Int,
+    val played: Int,
+    val idleCount: Int,
+    val winPct: Double
+)
+
+@Serializable
+data class AllTimePlayer(
+    val id: String = UUID.randomUUID().toString(),
+    val name: String,
+    val winnings: Double = 0.0,
+    val allTimePoints: Int = 0,
+    val wins: Int = 0,
+    val losses: Int = 0,
+    val trophies: Int = 0,
+    val winPctOverride: Double? = null
+) {
+    val computedWinPct: Double
+        get() {
+            val total = wins + losses
+            return if (total > 0) (wins * 100.0) / total else 0.0
+        }
+
+    val displayWinPct: Double
+        get() = winPctOverride ?: computedWinPct
+}
+
+@Serializable
+data class FinalPlacement(
+    val playerId: String,
+    val playerName: String,
+    val finalRank: Int,
+    val totalPlayers: Int
+)
+
+data class EarnedAwards(
+    val goldCount: Int = 0,
+    val silverCount: Int = 0,
+    val bronzeCount: Int = 0,
+    val bucketCount: Int = 0,
+    val eggplantCount: Int = 0,
+    val lastCount: Int = 0
+) {
+    val isEmpty: Boolean
+        get() = goldCount == 0 && silverCount == 0 && bronzeCount == 0 &&
+            bucketCount == 0 && eggplantCount == 0 && lastCount == 0
+}
+
+@Serializable
+data class TournamentSnapshot(
+    val id: String = UUID.randomUUID().toString(),
+    val title: String,
+    val dateMillis: Long,
+    val playerCount: Int,
+    val championName: String?,
+    val runnerUpName: String?,
+    val prizeAmount: Double = 0.0,
+    val isArchivedEarly: Boolean = false,
+    val players: List<Player>,
+    val standings: List<StandingRow>,
+    val rounds: List<RoundMatch>,
+    val playoffs: PlayoffBracket? = null,
+    val finalPlacements: List<FinalPlacement> = emptyList(),
+    val manualFinalPlacementsOverride: Boolean = false,
+    val tiebreakerMatches: List<TiebreakerMatch> = emptyList()
+)
+
+enum class AppTab(val label: String) {
+    PLAY("Play"),
+    BRACKET("Bracket"),
+    LEADERBOARD("Leaderboard"),
+    HISTORY("History")
+}
