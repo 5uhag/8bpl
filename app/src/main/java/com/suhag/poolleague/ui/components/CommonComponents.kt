@@ -4,6 +4,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -17,7 +18,10 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
@@ -36,10 +40,12 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
 import com.suhag.poolleague.data.EarnedAwards
 import com.suhag.poolleague.ui.theme.PoolTheme
 import com.suhag.poolleague.ui.theme.tabular
@@ -190,19 +196,51 @@ fun RankCircle(
     }
 }
 
+/**
+ * Minimal plain tabular rank numeral (no competing circle/border next to the pool-ball avatar).
+ * Gold/Silver/Bronze tint for Top 3, muted gray for 4th+.
+ */
+@Composable
+fun PlainRankText(
+    rank: Int,
+    modifier: Modifier = Modifier,
+    widthDp: Int = 24
+) {
+    val c = PoolTheme.colors
+    val color = when (rank) {
+        1 -> c.gold
+        2 -> if (c.isDark) Color(0xFFC8C8C8) else Color(0xFF707070)
+        3 -> if (c.isDark) Color(0xFFCD7F32) else Color(0xFFA86420)
+        else -> c.textMuted
+    }
+    Text(
+        text = "$rank",
+        style = MaterialTheme.typography.labelLarge.tabular().copy(
+            fontWeight = if (rank <= 3) FontWeight.Black else FontWeight.SemiBold,
+            fontSize = if (rank <= 3) 14.sp else 13.sp
+        ),
+        color = color,
+        textAlign = TextAlign.Center,
+        modifier = modifier.width(widthDp.dp)
+    )
+}
+
 private val BilliardBallColors = listOf(
-    Color(0xFFEAB308), // 1 - Yellow
-    Color(0xFF2563EB), // 2 - Blue
-    Color(0xFFDC2626), // 3 - Red
-    Color(0xFF7C3AED), // 4 - Purple
-    Color(0xFFEA580C), // 5 - Orange
-    Color(0xFF16A34A), // 6 - Green
-    Color(0xFF991B1B), // 7 - Maroon
-    Color(0xFF171717)  // 8 - Black
+    Color(0xFFEAB308), // 1 / 9  - Yellow
+    Color(0xFF2563EB), // 2 / 10 - Blue
+    Color(0xFFDC2626), // 3 / 11 - Red
+    Color(0xFF7C3AED), // 4 / 12 - Purple
+    Color(0xFFEA580C), // 5 / 13 - Orange
+    Color(0xFF16A34A), // 6 / 14 - Green
+    Color(0xFF991B1B), // 7 / 15 - Maroon
+    Color(0xFF141414)  // 8      - Black
 )
 
 /**
  * Glossy numbered billiard ball avatar drawn with pure Compose Canvas.
+ * - Solids (1–7): Full colored sphere
+ * - Black 8-Ball (8): Glossy black sphere (Champion exclusive!)
+ * - Stripes (9–15): Crisp white sphere with colored horizontal center band
  */
 @Composable
 fun PoolBallAvatar(
@@ -210,37 +248,64 @@ fun PoolBallAvatar(
     modifier: Modifier = Modifier,
     sizeDp: Int = 22
 ) {
-    val safeNum = ((ballNumber - 1).mod(BilliardBallColors.size))
-    val baseColor = BilliardBallColors[safeNum]
-    val rimColor = if (baseColor == Color(0xFF171717)) Color(0xFF4B5550) else baseColor.copy(alpha = 0.5f)
+    val normalized = if (ballNumber in 1..15) ballNumber else ((ballNumber - 1).mod(15) + 1)
+    val isStripe = normalized in 9..15
+    val isEight = normalized == 8
+    val baseColor = when {
+        isEight -> BilliardBallColors[7]
+        isStripe -> BilliardBallColors[normalized - 9]
+        else -> BilliardBallColors[normalized - 1]
+    }
+    val rimColor = when {
+        isEight -> Color(0xFF5A5A5A)
+        isStripe -> Color(0xFFB8B8B8)
+        else -> baseColor.copy(alpha = 0.5f)
+    }
     Box(
         modifier = modifier
             .size(sizeDp.dp)
             .clip(CircleShape)
-            .border(0.6.dp, rimColor, CircleShape),
+            .border(0.8.dp, rimColor, CircleShape),
         contentAlignment = Alignment.Center
     ) {
         Canvas(modifier = Modifier.size(sizeDp.dp)) {
             val r = size.minDimension / 2f
-            // Glossy sphere gradient
-            drawCircle(
-                brush = Brush.radialGradient(
-                    colors = listOf(
-                        baseColor.copy(alpha = 0.92f).let {
-                            Color(
-                                red = (it.red + 0.35f).coerceAtMost(1f),
-                                green = (it.green + 0.35f).coerceAtMost(1f),
-                                blue = (it.blue + 0.35f).coerceAtMost(1f)
-                            )
-                        },
-                        baseColor,
-                        Color.Black.copy(alpha = 0.85f)
+            if (isStripe) {
+                // Glossy white sphere base
+                drawCircle(
+                    brush = Brush.radialGradient(
+                        colors = listOf(Color(0xFFFFFFFF), Color(0xFFEBEBE8), Color(0xFFC6C6C2)),
+                        center = Offset(r * 0.65f, r * 0.55f),
+                        radius = r * 1.45f
                     ),
-                    center = Offset(r * 0.68f, r * 0.6f),
-                    radius = r * 1.45f
-                ),
-                radius = r
-            )
+                    radius = r
+                )
+                // Horizontal colored stripe band across center
+                drawRect(
+                    color = baseColor,
+                    topLeft = Offset(0f, r * 0.44f),
+                    size = Size(size.width, r * 1.12f)
+                )
+            } else {
+                // Solid or Black 8-ball sphere
+                val highlight = if (isEight) {
+                    Color(0xFF424242)
+                } else {
+                    Color(
+                        red = (baseColor.red + 0.35f).coerceAtMost(1f),
+                        green = (baseColor.green + 0.35f).coerceAtMost(1f),
+                        blue = (baseColor.blue + 0.35f).coerceAtMost(1f)
+                    )
+                }
+                drawCircle(
+                    brush = Brush.radialGradient(
+                        colors = listOf(highlight, baseColor, Color.Black.copy(alpha = 0.9f)),
+                        center = Offset(r * 0.68f, r * 0.6f),
+                        radius = r * 1.45f
+                    ),
+                    radius = r
+                )
+            }
             // White number circle
             drawCircle(
                 color = Color(0xFFFDFDFD),
@@ -251,22 +316,176 @@ fun PoolBallAvatar(
             drawCircle(
                 brush = Brush.radialGradient(
                     colors = listOf(Color.White.copy(alpha = 0.55f), Color.Transparent),
-                    center = Offset(r * 0.55f, r * 0.42f),
+                    center = Offset(r * 0.52f, r * 0.38f),
                     radius = r * 0.48f
                 ),
                 radius = r * 0.48f,
-                center = Offset(r * 0.55f, r * 0.42f)
+                center = Offset(r * 0.52f, r * 0.38f)
             )
         }
         Text(
-            text = "$ballNumber",
+            text = "$normalized",
             style = MaterialTheme.typography.labelSmall.tabular().copy(
-                fontSize = (sizeDp * 0.42f).sp,
+                fontSize = (if (normalized >= 10) sizeDp * 0.35f else sizeDp * 0.42f).sp,
                 lineHeight = (sizeDp * 0.42f).sp,
-                fontWeight = FontWeight.Black
+                fontWeight = FontWeight.Black,
+                letterSpacing = (-0.3).sp
             ),
             color = Color(0xFF111111)
         )
+    }
+}
+
+/**
+ * Custom Pool-Ball Picker Dialog (Solids 1–7, Champion-exclusive Black 8-Ball, Stripes 9–15).
+ */
+@Composable
+fun BallPickerDialog(
+    playerName: String,
+    currentBall: Int?,
+    takenBalls: Set<Int>,
+    isDefendingChampion: Boolean,
+    defendingChampionName: String?,
+    onSelect: (Int) -> Unit,
+    onDismiss: () -> Unit
+) {
+    val c = PoolTheme.colors
+
+    @Composable
+    fun BallChoice(num: Int) {
+        val isSelected = currentBall == num
+        val isLockedChamp = num == 8 && !isDefendingChampion
+        val isTaken = num != currentBall && num in takenBalls
+        val enabled = !isLockedChamp && !isTaken
+        Box(
+            modifier = Modifier
+                .size(44.dp)
+                .clip(RoundedCornerShape(10.dp))
+                .background(
+                    when {
+                        isSelected -> c.goldSoft
+                        enabled -> c.inputBg
+                        else -> c.inputBg.copy(alpha = 0.45f)
+                    }
+                )
+                .border(
+                    width = if (isSelected) 1.8.dp else 1.dp,
+                    color = when {
+                        isSelected -> c.gold
+                        isLockedChamp -> c.cardBorder
+                        isTaken -> c.hairline
+                        else -> c.cardBorder
+                    },
+                    shape = RoundedCornerShape(10.dp)
+                )
+                .clickable(enabled = enabled) { onSelect(num) },
+            contentAlignment = Alignment.Center
+        ) {
+            Box(contentAlignment = Alignment.Center) {
+                Box(modifier = Modifier.size(30.dp), contentAlignment = Alignment.Center) {
+                    PoolBallAvatar(
+                        ballNumber = num,
+                        sizeDp = if (enabled || isSelected) 28 else 24
+                    )
+                }
+                if (isLockedChamp) {
+                    Box(
+                        modifier = Modifier
+                            .size(28.dp)
+                            .clip(CircleShape)
+                            .background(Color.Black.copy(alpha = 0.58f)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            Icons.Outlined.Lock,
+                            contentDescription = "Locked",
+                            tint = c.gold,
+                            modifier = Modifier.size(14.dp)
+                        )
+                    }
+                } else if (isTaken) {
+                    Box(
+                        modifier = Modifier
+                            .size(28.dp)
+                            .clip(CircleShape)
+                            .background(Color.Black.copy(alpha = 0.62f))
+                    )
+                }
+            }
+        }
+    }
+
+    Dialog(onDismissRequest = onDismiss) {
+        Surface(
+            shape = RoundedCornerShape(16.dp),
+            color = c.card,
+            border = BorderStroke(1.dp, c.cardBorderStrong)
+        ) {
+            Column(
+                modifier = Modifier.padding(18.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Text(
+                    text = "PICK BALL • ${playerName.ifBlank { "PLAYER" }.uppercase()}",
+                    style = MaterialTheme.typography.titleMedium.copy(letterSpacing = 0.6.sp),
+                    color = c.gold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+
+                Text("SOLIDS (1–7)", style = MaterialTheme.typography.labelSmall, color = c.textMuted)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    (1..5).forEach { BallChoice(it) }
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    BallChoice(6)
+                    BallChoice(7)
+                }
+
+                SubtleDivider()
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    BallChoice(8)
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = if (isDefendingChampion) "CHAMPION'S 8-BALL" else "BLACK 8-BALL LOCKED",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = if (isDefendingChampion) c.gold else c.textSecondary
+                        )
+                        Text(
+                            text = if (isDefendingChampion) {
+                                "Unlocked as defending champion!"
+                            } else {
+                                "Win the last cup to unlock #8${defendingChampionName?.let { " (held by $it)" } ?: ""}"
+                            },
+                            style = MaterialTheme.typography.bodySmall,
+                            color = c.textMuted
+                        )
+                    }
+                }
+
+                SubtleDivider()
+
+                Text("STRIPES (9–15)", style = MaterialTheme.typography.labelSmall, color = c.textMuted)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    (9..13).forEach { BallChoice(it) }
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    BallChoice(14)
+                    BallChoice(15)
+                }
+            }
+        }
     }
 }
 
@@ -534,6 +753,64 @@ fun EarnedAwardsRow(
                         )
                     }
                 }
+            }
+        }
+    }
+}
+
+/**
+ * Clean, aligned horizontal Trophy Strip row underneath All-Time Hall of Fame cards
+ * and inside the Player Career bottom sheet (e.g. Gold 2  Silver 1  Bronze 0  🪣 1  💩 0).
+ */
+@Composable
+fun CompactTrophyStrip(
+    awards: EarnedAwards,
+    showZeros: Boolean = true,
+    iconSizeDp: Int = 15,
+    modifier: Modifier = Modifier
+) {
+    val c = PoolTheme.colors
+    val items = listOf(
+        1 to awards.goldCount,
+        2 to awards.silverCount,
+        3 to awards.bronzeCount,
+        4 to awards.bucketCount,
+        5 to awards.eggplantCount,
+        6 to awards.lastCount
+    )
+    val visible = if (showZeros) items else items.filter { it.second > 0 }
+    if (visible.isEmpty()) return
+
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(8.dp))
+            .background(c.inputBg)
+            .border(1.dp, c.hairline, RoundedCornerShape(8.dp))
+            .padding(horizontal = 10.dp, vertical = 6.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        visible.forEach { (rank, count) ->
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(3.dp),
+                modifier = if (count == 0) Modifier else Modifier
+            ) {
+                RankRewardBadge(rank = rank, totalPlayers = 6, sizeDp = iconSizeDp)
+                Text(
+                    text = "$count",
+                    style = MaterialTheme.typography.labelSmall.tabular().copy(
+                        fontSize = 11.sp,
+                        fontWeight = if (count > 0) FontWeight.Black else FontWeight.Normal
+                    ),
+                    color = when {
+                        count == 0 -> c.textMuted.copy(alpha = 0.45f)
+                        rank == 1 -> c.gold
+                        rank == 6 -> c.danger
+                        else -> c.textPrimary
+                    }
+                )
             }
         }
     }

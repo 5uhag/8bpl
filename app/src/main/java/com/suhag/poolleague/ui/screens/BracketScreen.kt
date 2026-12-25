@@ -190,7 +190,7 @@ private fun PrePlayoffSeedingView(
     }
     var manualChanged by remember(standings.map { "${it.playerId}:${it.points}:${it.wins}:${it.losses}" }) { mutableStateOf(false) }
     val standingsById = remember(standings) { standings.associateBy { it.playerId } }
-    val ballById = remember(tournament.players) { tournament.players.mapIndexed { i, p -> p.id to (i + 1) }.toMap() }
+    val ballById = remember(tournament.players) { TournamentEngine.resolvePlayerBallNumbers(tournament.players) }
     val played = tournament.rounds.count { it.isPlayed }
     val total = tournament.rounds.size
 
@@ -414,7 +414,7 @@ private fun ActiveBracketView(
     val haptic = LocalHapticFeedback.current
 
     val playersById = remember(tournament.players) { tournament.players.associateBy { it.id } }
-    val ballById = remember(tournament.players) { tournament.players.mapIndexed { i, p -> p.id to (i + 1) }.toMap() }
+    val ballById = remember(tournament.players) { TournamentEngine.resolvePlayerBallNumbers(tournament.players) }
     fun nameOf(id: String?) = id?.let { playersById[it]?.name } ?: "TBD"
     fun ballOf(id: String?) = id?.let { ballById[it] }
 

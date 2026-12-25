@@ -69,6 +69,7 @@ class LeagueViewModel(application: Application) : AndroidViewModel(application) 
     val messages: SharedFlow<UiMessage> = _messages.asSharedFlow()
 
     private var lastDeletedHistory: TournamentSnapshot? = null
+    private var lastDeletedLeaderboardBackup: List<AllTimePlayer>? = null
 
     private val syncManager = SyncManager(
         scope = viewModelScope,
@@ -243,15 +244,32 @@ class LeagueViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
+    fun updateDraftPlayerBall(index: Int, ballNumber: Int) {
+        updateAndPersist { state ->
+            val names = state.setupDraft.playerNames
+            if (index !in names.indices) return@updateAndPersist state
+            val balls = MutableList<Int?>(names.size) { state.setupDraft.playerBalls.getOrNull(it) }
+            // Ensure no duplicate ball picks in draft
+            if (balls.indices.any { it != index && balls[it] == ballNumber }) return@updateAndPersist state
+            val champName = TournamentEngine.defendingChampionName(state.history)
+            val isChamp = champName != null && names[index].trim().equals(champName, ignoreCase = true)
+            if (ballNumber == 8 && !isChamp) return@updateAndPersist state
+            balls[index] = ballNumber
+            state.copy(setupDraft = state.setupDraft.copy(playerBalls = balls))
+        }
+    }
+
     fun addDraftPlayer() {
         updateAndPersist { state ->
             val cur = state.setupDraft.playerNames
             if (cur.size >= 6) return@updateAndPersist state
             val newSize = cur.size + 1
             val defaultRounds = TournamentEngine.defaultRoundsForPlayerCount(newSize)
+            val curBalls = MutableList<Int?>(cur.size) { state.setupDraft.playerBalls.getOrNull(it) } + null
             state.copy(
                 setupDraft = state.setupDraft.copy(
                     playerNames = cur + "",
+                    playerBalls = curBalls,
                     roundCount = defaultRounds
                 )
             )
@@ -263,10 +281,13 @@ class LeagueViewModel(application: Application) : AndroidViewModel(application) 
             val cur = state.setupDraft.playerNames
             if (cur.size <= 4 || index !in cur.indices) return@updateAndPersist state
             val updated = cur.toMutableList().apply { removeAt(index) }
+            val updatedBalls = MutableList<Int?>(cur.size) { state.setupDraft.playerBalls.getOrNull(it) }
+                .apply { removeAt(index) }
             val defaultRounds = TournamentEngine.defaultRoundsForPlayerCount(updated.size)
             state.copy(
                 setupDraft = state.setupDraft.copy(
                     playerNames = updated,
+                    playerBalls = updatedBalls,
                     roundCount = defaultRounds
                 )
             )
@@ -277,11 +298,19 @@ class LeagueViewModel(application: Application) : AndroidViewModel(application) 
         val target = count.coerceIn(4, 6)
         updateAndPersist { state ->
             val cur = state.setupDraft.playerNames.toMutableList()
-            while (cur.size < target) cur += ""
-            while (cur.size > target) cur.removeAt(cur.lastIndex)
+            val balls = MutableList<Int?>(cur.size) { state.setupDraft.playerBalls.getOrNull(it) }
+            while (cur.size < target) {
+                cur += ""
+                balls += null
+            }
+            while (cur.size > target) {
+                cur.removeAt(cur.lastIndex)
+                balls.removeAt(balls.lastIndex)
+            }
             state.copy(
                 setupDraft = state.setupDraft.copy(
                     playerNames = cur,
+                    playerBalls = balls,
                     roundCount = TournamentEngine.defaultRoundsForPlayerCount(target)
                 )
             )
@@ -311,15 +340,21 @@ class LeagueViewModel(application: Application) : AndroidViewModel(application) 
             return
         }
         val prize = draft.prizeAmount.trim().toDoubleOrNull()?.coerceAtLeast(0.0) ?: 0.0
+        val champName = TournamentEngine.defendingChampionName(_uiState.value.history)
         val tournament = TournamentEngine.createTournament(
             playerNames = names,
             roundCount = draft.roundCount,
-            prizeAmount = prize
+            prizeAmount = prize,
+            ballNumbers = draft.playerBalls,
+            defendingChampion = champName
         )
         val standings = TournamentEngine.computeStandings(tournament.players, tournament.rounds)
         updateAndPersist { state ->
             state.copy(
-                setupDraft = state.setupDraft.copy(playerNames = names),
+                setupDraft = state.setupDraft.copy(
+                    playerNames = names,
+                    playerBalls = tournament.players.map { it.ballNumber }
+                ),
                 activeTournament = tournament,
                 standings = standings,
                 selectedTab = AppTab.PLAY
@@ -423,10 +458,17 @@ class LeagueViewModel(application: Application) : AndroidViewModel(application) 
 
         // Ensure completed tournament snapshot is safely in History before resetting
         val saveSnapshot = current.playoffs?.isComplete == true && current.archivedHistoryId == null
+        val champAfter = if (saveSnapshot) {
+            current.playoffs?.championId?.let { cid -> current.players.firstOrNull { it.id == cid }?.name }
+        } else {
+            TournamentEngine.defendingChampionName(_uiState.value.history)
+        }
         val fresh = TournamentEngine.createTournament(
             playerNames = names,
             roundCount = roundCount,
-            prizeAmount = prize
+            prizeAmount = prize,
+            ballNumbers = current.players.map { it.ballNumber },
+            defendingChampion = champAfter
         )
         val freshStandings = TournamentEngine.computeStandings(fresh.players, fresh.rounds)
 
@@ -734,25 +776,46 @@ class LeagueViewModel(application: Application) : AndroidViewModel(application) 
         notify("Final order updated & Leaderboard refreshed")
     }
 
-    fun deleteHistoryEntry(historyId: String) {
-        val removed = _uiState.value.history.firstOrNull { it.id == historyId } ?: return
+    fun deleteHistoryEntry(historyId: String, rollbackLeaderboard: Boolean = true) {
+        val curState = _uiState.value
+        val removed = curState.history.firstOrNull { it.id == historyId } ?: return
         lastDeletedHistory = removed
+        lastDeletedLeaderboardBackup = if (rollbackLeaderboard) curState.leaderboard else null
         updateAndPersist { state ->
-            state.copy(history = state.history.filterNot { it.id == historyId })
+            val remainingHistory = state.history.filterNot { it.id == historyId }
+            val updatedLeaderboard = if (rollbackLeaderboard) {
+                TournamentEngine.rollbackSnapshotFromLeaderboard(
+                    existing = state.leaderboard,
+                    removed = removed,
+                    remainingHistory = remainingHistory
+                )
+            } else {
+                state.leaderboard
+            }
+            state.copy(
+                history = remainingHistory,
+                leaderboard = updatedLeaderboard
+            )
         }
         notify(
-            msg = "Tournament deleted from history",
+            msg = if (rollbackLeaderboard) "Tournament deleted & stats rolled back" else "Tournament deleted from history",
             actionLabel = "UNDO",
+            durationMs = 4500L,
             onAction = { restoreLastDeletedHistory() }
         )
     }
 
     private fun restoreLastDeletedHistory() {
         val snap = lastDeletedHistory ?: return
+        val restoredLb = lastDeletedLeaderboardBackup
         lastDeletedHistory = null
+        lastDeletedLeaderboardBackup = null
         updateAndPersist { state ->
             if (state.history.any { it.id == snap.id }) return@updateAndPersist state
-            state.copy(history = (listOf(snap) + state.history).sortedByDescending { it.dateMillis })
+            state.copy(
+                history = (listOf(snap) + state.history).sortedByDescending { it.dateMillis },
+                leaderboard = restoredLb ?: state.leaderboard
+            )
         }
     }
 

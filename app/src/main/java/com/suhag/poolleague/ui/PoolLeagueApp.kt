@@ -91,6 +91,7 @@ import com.suhag.poolleague.data.PlayerChemistry
 import com.suhag.poolleague.data.ThemeMode
 import com.suhag.poolleague.data.TournamentEngine
 import com.suhag.poolleague.ui.components.AnimatedLaunchIntro
+import com.suhag.poolleague.ui.components.H2HCompareDialog
 import com.suhag.poolleague.ui.components.PlayerChemistrySheet
 import com.suhag.poolleague.ui.components.RulesReferenceSheet
 import com.suhag.poolleague.ui.components.SyncSessionDialog
@@ -122,7 +123,8 @@ fun PoolLeagueApp(
     var showSyncDialog by remember { mutableStateOf(false) }
     var showAboutDialog by remember { mutableStateOf(false) }
     var showRulesSheet by remember { mutableStateOf(false) }
-    var selectedChemistry by remember { mutableStateOf<PlayerChemistry?>(null) }
+    var showH2HDialog by remember { mutableStateOf(false) }
+    var selectedChemistry by remember { mutableStateOf<Pair<PlayerChemistry, Boolean>?>(null) }
     var showIntro by remember { mutableStateOf(true) }
     var snackbarJob by remember { mutableStateOf<Job?>(null) }
     val syncState by viewModel.syncState.collectAsState()
@@ -229,7 +231,7 @@ fun PoolLeagueApp(
     fun triggerShareStandings(isThisNight: Boolean) {
         val active = state.activeTournament
         val shareRows = if (isThisNight && active != null && state.standings.isNotEmpty()) {
-            val ballMap = active.players.mapIndexed { idx, p -> p.id to (idx + 1) }.toMap()
+            val ballMap = TournamentEngine.resolvePlayerBallNumbers(active.players)
             val ordered = if (active.playoffs?.isComplete == true) {
                 val fp = TournamentEngine.computeFinalPlacements(active.players, state.standings, active.playoffs)
                 val byId = state.standings.associateBy { it.playerId }
@@ -493,8 +495,10 @@ fun PoolLeagueApp(
                             activeTournament = state.activeTournament,
                             standings = state.standings,
                             streaksByPlayerId = state.streaksByPlayerId,
+                            defendingChampionName = TournamentEngine.defendingChampionName(state.history),
                             onSelectPlayerCount = viewModel::setDraftPlayerCount,
                             onUpdateDraftName = viewModel::updateDraftPlayerName,
+                            onUpdateDraftBall = viewModel::updateDraftPlayerBall,
                             onAddDraftPlayer = viewModel::addDraftPlayer,
                             onRemoveDraftPlayer = viewModel::removeDraftPlayer,
                             onUpdateDraftRounds = viewModel::updateDraftRoundCount,
@@ -540,7 +544,13 @@ fun PoolLeagueApp(
                             leaderboard = state.leaderboard,
                             earnedAwardsByPlayer = state.earnedAwardsByPlayer,
                             allTimeHistoryRows = state.allTimeHistoryRows,
-                            onOpenPlayerChemistry = { selectedChemistry = it },
+                            defendingChampionName = TournamentEngine.defendingChampionName(state.history),
+                            onOpenPlayerChemistry = { chem, isCareer -> selectedChemistry = chem to isCareer },
+                            onOpenCareerByName = { name ->
+                                val career = TournamentEngine.computeCareerChemistry(name, state.activeTournament, state.history)
+                                selectedChemistry = career to true
+                            },
+                            onOpenH2HCompare = { showH2HDialog = true },
                             onShareStandings = ::triggerShareStandings,
                             onAddPlayer = viewModel::addLeaderboardPlayer,
                             onUpdatePlayer = viewModel::updateLeaderboardPlayer,
@@ -679,12 +689,35 @@ fun PoolLeagueApp(
             RulesReferenceSheet(onDismiss = { showRulesSheet = false })
         }
 
-        selectedChemistry?.let { chem ->
-            val ballMap = state.activeTournament?.players?.mapIndexed { idx, p -> p.id to (idx + 1) }?.toMap().orEmpty()
+        selectedChemistry?.let { (chem, isCareer) ->
+            val ballMap = if (isCareer) {
+                val lbBalls = TournamentEngine.resolveLeaderboardBallNumbers(state.leaderboard)
+                state.leaderboard.associate { it.name.trim().lowercase() to (lbBalls[it.id] ?: 1) }
+            } else {
+                state.activeTournament?.let { TournamentEngine.resolvePlayerBallNumbers(it.players) }.orEmpty()
+            }
             PlayerChemistrySheet(
                 chemistry = chem,
                 ballNumberById = ballMap,
+                isCareerView = isCareer,
                 onDismiss = { selectedChemistry = null }
+            )
+        }
+
+        if (showH2HDialog) {
+            val allNames = remember(state.activeTournament, state.leaderboard, state.allTimeHistoryRows) {
+                linkedMapOf<String, String>().apply {
+                    state.activeTournament?.players?.forEach { put(it.name.trim().lowercase(), it.name.trim()) }
+                    state.leaderboard.forEach { putIfAbsent(it.name.trim().lowercase(), it.name.trim()) }
+                    state.allTimeHistoryRows.forEach { putIfAbsent(it.normalizedKey, it.playerName) }
+                }.values.toList()
+            }
+            H2HCompareDialog(
+                playerNames = allNames,
+                computeComparison = { a, b ->
+                    TournamentEngine.computeH2HComparison(a, b, state.activeTournament, state.history)
+                },
+                onDismiss = { showH2HDialog = false }
             )
         }
     }

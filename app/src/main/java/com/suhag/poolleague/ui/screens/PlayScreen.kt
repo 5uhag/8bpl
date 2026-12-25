@@ -83,7 +83,9 @@ import com.suhag.poolleague.data.SetupDraft
 import com.suhag.poolleague.data.StandingRow
 import com.suhag.poolleague.data.TournamentEngine
 import com.suhag.poolleague.data.TournamentState
+import com.suhag.poolleague.ui.components.BallPickerDialog
 import com.suhag.poolleague.ui.components.FeltCard
+import com.suhag.poolleague.ui.components.PlainRankText
 import com.suhag.poolleague.ui.components.PoolBallAvatar
 import com.suhag.poolleague.ui.components.RankCircle
 import com.suhag.poolleague.ui.components.RankRewardBadge
@@ -103,8 +105,10 @@ fun PlayScreen(
     activeTournament: TournamentState?,
     standings: List<StandingRow>,
     streaksByPlayerId: Map<String, Int>,
+    defendingChampionName: String?,
     onSelectPlayerCount: (Int) -> Unit,
     onUpdateDraftName: (Int, String) -> Unit,
+    onUpdateDraftBall: (Int, Int) -> Unit,
     onAddDraftPlayer: () -> Unit,
     onRemoveDraftPlayer: (Int) -> Unit,
     onUpdateDraftRounds: (Int) -> Unit,
@@ -130,8 +134,10 @@ fun PlayScreen(
     if (activeTournament == null) {
         SetupView(
             draft = draft,
+            defendingChampionName = defendingChampionName,
             onSelectPlayerCount = onSelectPlayerCount,
             onUpdateDraftName = onUpdateDraftName,
+            onUpdateDraftBall = onUpdateDraftBall,
             onAddDraftPlayer = onAddDraftPlayer,
             onRemoveDraftPlayer = onRemoveDraftPlayer,
             onUpdateDraftRounds = onUpdateDraftRounds,
@@ -167,8 +173,10 @@ fun PlayScreen(
 @Composable
 private fun SetupView(
     draft: SetupDraft,
+    defendingChampionName: String?,
     onSelectPlayerCount: (Int) -> Unit,
     onUpdateDraftName: (Int, String) -> Unit,
+    onUpdateDraftBall: (Int, Int) -> Unit,
     onAddDraftPlayer: () -> Unit,
     onRemoveDraftPlayer: (Int) -> Unit,
     onUpdateDraftRounds: (Int) -> Unit,
@@ -179,6 +187,29 @@ private fun SetupView(
     val c = PoolTheme.colors
     val haptic = LocalHapticFeedback.current
     val primaryAccent = c.accent
+    var ballPickerIndex by remember { mutableStateOf<Int?>(null) }
+
+    // Resolve preview default ball for each setup slot (1..7 then 9..15) so balls never collide
+    val resolvedDraftBalls = remember(draft.playerNames.size, draft.playerBalls) {
+        val used = mutableSetOf<Int>()
+        val out = MutableList<Int>(draft.playerNames.size) { 1 }
+        draft.playerNames.indices.forEach { i ->
+            val explicit = draft.playerBalls.getOrNull(i)
+            if (explicit != null && explicit in 1..15 && explicit !in used) {
+                used += explicit
+                out[i] = explicit
+            }
+        }
+        draft.playerNames.indices.forEach { i ->
+            val explicit = draft.playerBalls.getOrNull(i)
+            if (explicit == null || explicit !in 1..15 || out[i] != explicit) {
+                val next = TournamentEngine.NON_CHAMPION_BALL_POOL.firstOrNull { it !in used } ?: (i + 1)
+                used += next
+                out[i] = next
+            }
+        }
+        out
+    }
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
@@ -320,7 +351,17 @@ private fun SetupView(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
-                            PoolBallAvatar(ballNumber = idx + 1, sizeDp = 28)
+                            Box(
+                                modifier = Modifier
+                                    .clip(CircleShape)
+                                    .clickable {
+                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        ballPickerIndex = idx
+                                    }
+                                    .padding(2.dp)
+                            ) {
+                                PoolBallAvatar(ballNumber = resolvedDraftBalls.getOrElse(idx) { idx + 1 }, sizeDp = 30)
+                            }
                             OutlinedTextField(
                                 value = name,
                                 onValueChange = { onUpdateDraftName(idx, it) },
@@ -517,6 +558,25 @@ private fun SetupView(
             Spacer(Modifier.height(8.dp))
         }
     }
+
+    ballPickerIndex?.let { idx ->
+        val pName = draft.playerNames.getOrNull(idx).orEmpty().ifBlank { "Player ${idx + 1}" }
+        val isChamp = defendingChampionName != null &&
+            draft.playerNames.getOrNull(idx)?.trim()?.equals(defendingChampionName, ignoreCase = true) == true
+        val taken = resolvedDraftBalls.filterIndexed { i, _ -> i != idx }.toSet()
+        BallPickerDialog(
+            playerName = pName,
+            currentBall = resolvedDraftBalls.getOrNull(idx),
+            takenBalls = taken,
+            isDefendingChampion = isChamp,
+            defendingChampionName = defendingChampionName,
+            onSelect = { ball ->
+                onUpdateDraftBall(idx, ball)
+                ballPickerIndex = null
+            },
+            onDismiss = { ballPickerIndex = null }
+        )
+    }
 }
 
 @Composable
@@ -572,7 +632,7 @@ private fun ActiveTournamentView(
 
     val playersById = remember(tournament.players) { tournament.players.associateBy { it.id } }
     val ballNumberById = remember(tournament.players) {
-        tournament.players.mapIndexed { idx, p -> p.id to (idx + 1) }.toMap()
+        TournamentEngine.resolvePlayerBallNumbers(tournament.players)
     }
     val playedCount = tournament.rounds.count { it.isPlayed }
     val totalCount = tournament.rounds.size
@@ -764,10 +824,8 @@ private fun ActiveTournamentView(
                             .padding(horizontal = 4.dp, vertical = 8.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Box(modifier = Modifier.width(28.dp)) {
-                            RankCircle(rank = row.rank, sizeDp = 22)
-                        }
-                        PoolBallAvatar(ballNumber = ballNum, sizeDp = 20)
+                        PlainRankText(rank = row.rank, widthDp = 28)
+                        PoolBallAvatar(ballNumber = ballNum, sizeDp = 21)
                         Spacer(Modifier.width(7.dp))
                         Row(
                             modifier = Modifier.weight(1f),

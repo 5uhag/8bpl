@@ -208,20 +208,33 @@ object ShareCardGenerator {
             rankPaint.color = if (row.rank in 1..3) Color.parseColor("#0A0A0A") else textWhite
             canvas.drawText("${row.rank}", rankCx, cy + 10f, rankPaint)
 
-            // Pool ball avatar
+            // Pool ball avatar (Solids 1–7, Black 8-ball, Stripes 9–15)
             val ballCx = rankCx + 68f
-            val ballColor = ballPalette[(row.ballNumber - 1).mod(ballPalette.size)]
-            val bPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = ballColor }
+            val bNum = if (row.ballNumber in 1..15) row.ballNumber else ((row.ballNumber - 1).mod(15) + 1)
+            val isStripe = bNum in 9..15
+            val ballColor = when {
+                bNum == 8 -> ballPalette[7]
+                isStripe -> ballPalette[bNum - 9]
+                else -> ballPalette[bNum - 1]
+            }
+            val bPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = if (isStripe) Color.WHITE else ballColor }
             canvas.drawCircle(ballCx, cy, 24f, bPaint)
+            if (isStripe) {
+                val clipPath = Path().apply { addCircle(ballCx, cy, 24f, Path.Direction.CW) }
+                canvas.save()
+                canvas.clipPath(clipPath)
+                canvas.drawRect(ballCx - 24f, cy - 11f, ballCx + 24f, cy + 11f, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = ballColor })
+                canvas.restore()
+            }
             val innerPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE }
             canvas.drawCircle(ballCx, cy, 12f, innerPaint)
             val numPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
                 color = Color.parseColor("#111111")
-                textSize = 18f
+                textSize = if (bNum >= 10) 15f else 18f
                 textAlign = Paint.Align.CENTER
                 typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
             }
-            canvas.drawText("${row.ballNumber}", ballCx, cy + 6.5f, numPaint)
+            canvas.drawText("$bNum", ballCx, cy + 6f, numPaint)
 
             // Player name & W-L / Win %
             val textX = ballCx + 42f

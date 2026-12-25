@@ -20,17 +20,101 @@ object TournamentEngine {
         return "${fmt.format(Date(nowMillis))} • ${playerCount}P League"
     }
 
+    val NON_CHAMPION_BALL_POOL: List<Int> = (1..7).toList() + (9..15).toList()
+
+    /**
+     * Returns the defending champion name from the most recent COMPLETED tournament in History.
+     * Only this player is permitted to unlock and select the Black 8-Ball (#8).
+     */
+    fun defendingChampionName(history: List<TournamentSnapshot>): String? {
+        return history
+            .filter { !it.isArchivedEarly && !it.championName.isNullOrBlank() }
+            .maxByOrNull { it.dateMillis }
+            ?.championName
+            ?.trim()
+    }
+
+    /**
+     * Resolves a distinct valid ball number (1..15) for each player in order:
+     * - Honors explicit valid non-duplicate picks first (allowing #8 only for defendingChampion).
+     * - Auto-assigns unused balls from 1..7 then 9..15 to remaining players so no two players share a ball.
+     */
+    fun resolvePlayerBallNumbers(
+        players: List<Player>,
+        defendingChampion: String? = null
+    ): Map<String, Int> {
+        val champKey = defendingChampion?.trim()?.lowercase(Locale.getDefault())
+        val used = mutableSetOf<Int>()
+        val result = mutableMapOf<String, Int>()
+
+        // Pass 1: keep valid explicit picks
+        players.forEach { p ->
+            val b = p.ballNumber ?: return@forEach
+            val isChamp = champKey != null && p.name.trim().lowercase(Locale.getDefault()) == champKey
+            val allowed = b in 1..15 && (b != 8 || isChamp || players.count { it.ballNumber == 8 } == 1)
+            if (allowed && b !in used) {
+                used += b
+                result[p.id] = b
+            }
+        }
+
+        // Pass 2: auto-assign distinct defaults from solids 1..7 then stripes 9..15
+        players.forEach { p ->
+            if (p.id in result) return@forEach
+            val next = NON_CHAMPION_BALL_POOL.firstOrNull { it !in used }
+                ?: (1..15).firstOrNull { it !in used }
+                ?: 1
+            used += next
+            result[p.id] = next
+        }
+        return result
+    }
+
+    /**
+     * Resolves a distinct ball number for each All-Time Leaderboard player.
+     */
+    fun resolveLeaderboardBallNumbers(
+        leaderboard: List<AllTimePlayer>
+    ): Map<String, Int> {
+        val used = mutableSetOf<Int>()
+        val result = mutableMapOf<String, Int>()
+        leaderboard.forEach { p ->
+            val b = p.ballNumber ?: return@forEach
+            if (b in 1..15 && b !in used) {
+                used += b
+                result[p.id] = b
+            }
+        }
+        leaderboard.forEach { p ->
+            if (p.id in result) return@forEach
+            val next = NON_CHAMPION_BALL_POOL.firstOrNull { it !in used }
+                ?: (1..15).firstOrNull { it !in used }
+                ?: 1
+            used += next
+            result[p.id] = next
+        }
+        return result
+    }
+
     fun createTournament(
         playerNames: List<String>,
         roundCount: Int,
         prizeAmount: Double = 0.0,
+        ballNumbers: List<Int?> = emptyList(),
+        defendingChampion: String? = null,
         random: Random = Random.Default
     ): TournamentState {
         val cleanNames = playerNames.map { it.trim() }.filter { it.isNotEmpty() }
         require(cleanNames.size in 4..6) { "Tournament requires 4, 5, or 6 players." }
-        val players = cleanNames.mapIndexed { idx, name ->
-            Player(id = "p_${idx + 1}_${UUID.randomUUID().toString().take(6)}", name = name)
+        val rawPlayers = cleanNames.mapIndexed { idx, name ->
+            Player(
+                id = "p_${idx + 1}_${UUID.randomUUID().toString().take(6)}",
+                name = name,
+                ballNumber = ballNumbers.getOrNull(idx)
+            )
         }
+        val resolved = resolvePlayerBallNumbers(rawPlayers, defendingChampion)
+        val players = rawPlayers.map { it.copy(ballNumber = resolved[it.id]) }
         val safeRounds = roundCount.coerceIn(1, 50)
         val rounds = generateRounds(
             players = players,
@@ -878,6 +962,68 @@ object TournamentEngine {
         return sortLeaderboard(mutable)
     }
 
+    /**
+     * Rolls back a deleted tournament snapshot's contribution (league points, league+TB+playoff W-L,
+     * champion winnings) from the persistent All-Time Leaderboard, and removes any player whose
+     * games drop to 0 and who does not appear in any remaining History snapshot.
+     */
+    fun rollbackSnapshotFromLeaderboard(
+        existing: List<AllTimePlayer>,
+        removed: TournamentSnapshot,
+        remainingHistory: List<TournamentSnapshot>
+    ): List<AllTimePlayer> {
+        val standings = if (removed.rounds.isNotEmpty()) {
+            computeStandings(removed.players, removed.rounds, removed.tiebreakerMatches)
+        } else {
+            removed.standings
+        }
+        val championId = removed.playoffs?.championId
+        val playoffWins = mutableMapOf<String, Int>()
+        val playoffLosses = mutableMapOf<String, Int>()
+        removed.playoffs?.let { b ->
+            listOf(b.qualifier1, b.eliminator, b.qualifier2, b.grandFinal).forEach { m ->
+                val w = m.winnerId
+                val l = m.loserId
+                if (w != null && l != null) {
+                    playoffWins[w] = (playoffWins[w] ?: 0) + 1
+                    playoffLosses[l] = (playoffLosses[l] ?: 0) + 1
+                }
+            }
+        }
+        val remainingNames = remainingHistory.flatMap { snap ->
+            snap.players.map { it.name.trim().lowercase(Locale.getDefault()) }
+        }.toSet()
+        val awardsAfter = computeEarnedAwards(remainingHistory)
+
+        val byKey = existing.associateBy { it.name.trim().lowercase(Locale.getDefault()) }.toMutableMap()
+        standings.forEach { row ->
+            val key = row.playerName.trim().lowercase(Locale.getDefault())
+            val cur = byKey[key] ?: return@forEach
+            val pWins = playoffWins[row.playerId] ?: 0
+            val pLosses = playoffLosses[row.playerId] ?: 0
+            val addedWinnings = if (row.playerId == championId) removed.prizeAmount else 0.0
+            val newWins = (cur.wins - row.wins - pWins).coerceAtLeast(0)
+            val newLosses = (cur.losses - row.losses - pLosses).coerceAtLeast(0)
+            val newPts = (cur.allTimePoints - row.points).coerceAtLeast(0)
+            val newWinnings = (cur.winnings - addedWinnings).coerceAtLeast(0.0)
+            val newGold = awardsAfter[key]?.goldCount ?: 0
+
+            if (newWins + newLosses == 0 && key !in remainingNames) {
+                byKey.remove(key)
+            } else {
+                byKey[key] = cur.copy(
+                    wins = newWins,
+                    losses = newLosses,
+                    allTimePoints = newPts,
+                    winnings = newWinnings,
+                    trophies = newGold,
+                    winPctOverride = null
+                )
+            }
+        }
+        return sortLeaderboard(byKey.values.toList(), awardsAfter)
+    }
+
     fun sortLeaderboard(
         list: List<AllTimePlayer>,
         awardsByPlayer: Map<String, EarnedAwards> = emptyMap()
@@ -1019,7 +1165,14 @@ object TournamentEngine {
             }.sortedWith(compareBy<PairStat> { it.winPct }.thenByDescending { it.losses }.thenBy { it.otherPlayerName })
 
             val bestPartner = partners.firstOrNull { it.played > 0 }
-            val nemesis = opponents.firstOrNull { it.losses > 0 }
+            val favoriteVictim = opponents
+                .filter { it.wins > 0 }
+                .sortedWith(compareByDescending<PairStat> { it.winPct }.thenByDescending { it.wins }.thenBy { it.losses })
+                .firstOrNull()
+            // True Nemesis: MUST have at least 1 loss against them AND a losing record (< 50% win rate)
+            val nemesis = opponents
+                .filter { it.losses > 0 && it.winPct < 50.0 }
+                .minWithOrNull(compareBy<PairStat> { it.winPct }.thenByDescending { it.losses }.thenBy { it.otherPlayerName })
 
             pid to PlayerChemistry(
                 playerId = pid,
@@ -1030,7 +1183,9 @@ object TournamentEngine {
                 breaksCount = breaks[pid] ?: 0,
                 currentStreak = curStreak[pid] ?: 0,
                 bestStreak = bestWinStreak[pid] ?: 0,
+                nightsPlayed = 1,
                 bestPartner = bestPartner,
+                favoriteVictim = favoriteVictim,
                 nemesis = nemesis,
                 partnerBreakdown = partners,
                 opponentBreakdown = opponents
@@ -1145,6 +1300,222 @@ object TournamentEngine {
                 .thenByDescending { it.winPct }
                 .thenByDescending { it.wins }
                 .thenBy { it.playerName.lowercase(Locale.getDefault()) }
+        )
+    }
+
+    /**
+     * Builds a complete career chemistry card for a player across ALL completed tournaments
+     * in History (plus the current active tournament if not already archived).
+     */
+    fun computeCareerChemistry(
+        targetPlayerName: String,
+        activeTournament: TournamentState?,
+        history: List<TournamentSnapshot>
+    ): PlayerChemistry {
+        val targetKey = targetPlayerName.trim().lowercase(Locale.getDefault())
+        val awardsByPlayer = computeEarnedAwards(history)
+        val awards = awardsByPlayer[targetKey] ?: EarnedAwards()
+
+        val sources = buildList {
+            history.filter { !it.isArchivedEarly }.sortedBy { it.dateMillis }.forEach { snap ->
+                add(Triple(snap.players, snap.rounds, snap.id))
+            }
+            if (activeTournament != null &&
+                (activeTournament.archivedHistoryId == null || history.none { it.id == activeTournament.archivedHistoryId })
+            ) {
+                add(Triple(activeTournament.players, activeTournament.rounds, activeTournament.id))
+            }
+        }
+
+        var wins = 0
+        var losses = 0
+        var breaks = 0
+        var curStreak = 0
+        var bestStreak = 0
+        var nights = 0
+
+        val partnerWL = mutableMapOf<String, Pair<Int, Int>>()
+        val oppWL = mutableMapOf<String, Pair<Int, Int>>()
+        val displayByKey = mutableMapOf<String, String>()
+
+        sources.forEach { (players, rounds, _) ->
+            val nameById = players.associate { it.id to it.name }
+            val matchingPlayer = players.firstOrNull { it.name.trim().lowercase(Locale.getDefault()) == targetKey }
+                ?: return@forEach
+            nights += 1
+            val targetId = matchingPlayer.id
+
+            rounds.sortedBy { it.roundNumber }.forEach { r ->
+                if (r.breakerId == targetId) breaks += 1
+                val wt = r.winnerTeam ?: return@forEach
+                val winningTeam = when (wt) {
+                    0 -> r.teamA
+                    1 -> r.teamB
+                    2 -> r.teamC
+                    else -> emptyList()
+                }
+                val idleSet = r.allIdlePlayerIds.toSet()
+                if (targetId in idleSet) return@forEach
+                val teams = listOf(r.teamA, r.teamB, r.teamC).filter { it.isNotEmpty() }
+                val myTeam = teams.firstOrNull { targetId in it } ?: return@forEach
+                val active = (r.teamA + r.teamB + r.teamC).distinct().filter { it !in idleSet }
+                val won = targetId in winningTeam
+
+                if (won) {
+                    wins += 1
+                    curStreak = if (curStreak >= 0) curStreak + 1 else 1
+                    if (curStreak > bestStreak) bestStreak = curStreak
+                } else {
+                    losses += 1
+                    curStreak = if (curStreak <= 0) curStreak - 1 else -1
+                }
+
+                myTeam.filter { it != targetId && it !in idleSet }.forEach { mateId ->
+                    val mateName = nameById[mateId] ?: return@forEach
+                    val mKey = mateName.trim().lowercase(Locale.getDefault())
+                    displayByKey[mKey] = mateName
+                    val cur = partnerWL[mKey] ?: (0 to 0)
+                    partnerWL[mKey] = if (won) (cur.first + 1) to cur.second else cur.first to (cur.second + 1)
+                }
+                active.filter { it !in myTeam }.forEach { oppId ->
+                    val oppName = nameById[oppId] ?: return@forEach
+                    val oKey = oppName.trim().lowercase(Locale.getDefault())
+                    displayByKey[oKey] = oppName
+                    val cur = oppWL[oKey] ?: (0 to 0)
+                    oppWL[oKey] = if (won) (cur.first + 1) to cur.second else cur.first to (cur.second + 1)
+                }
+            }
+        }
+
+        val partners = partnerWL.map { (k, wl) ->
+            val p = if (wl.first + wl.second > 0) (wl.first * 100.0) / (wl.first + wl.second) else 0.0
+            PairStat(k, displayByKey[k] ?: k, wl.first, wl.second, p)
+        }.sortedWith(compareByDescending<PairStat> { it.winPct }.thenByDescending { it.wins }.thenBy { it.otherPlayerName })
+
+        val opponents = oppWL.map { (k, wl) ->
+            val p = if (wl.first + wl.second > 0) (wl.first * 100.0) / (wl.first + wl.second) else 0.0
+            PairStat(k, displayByKey[k] ?: k, wl.first, wl.second, p)
+        }.sortedWith(compareBy<PairStat> { it.winPct }.thenByDescending { it.losses }.thenBy { it.otherPlayerName })
+
+        val bestPartner = partners.firstOrNull { it.played > 0 }
+        val favoriteVictim = opponents
+            .filter { it.wins > 0 }
+            .sortedWith(compareByDescending<PairStat> { it.winPct }.thenByDescending { it.wins }.thenBy { it.losses })
+            .firstOrNull()
+        val nemesis = opponents
+            .filter { it.losses > 0 && it.winPct < 50.0 }
+            .minWithOrNull(compareBy<PairStat> { it.winPct }.thenByDescending { it.losses }.thenBy { it.otherPlayerName })
+
+        val winPct = if (wins + losses > 0) (wins * 100.0) / (wins + losses) else 0.0
+        return PlayerChemistry(
+            playerId = targetKey,
+            playerName = targetPlayerName,
+            totalWins = wins,
+            totalLosses = losses,
+            winPct = winPct,
+            breaksCount = breaks,
+            currentStreak = curStreak,
+            bestStreak = bestStreak,
+            nightsPlayed = nights,
+            awards = awards,
+            bestPartner = bestPartner,
+            favoriteVictim = favoriteVictim,
+            nemesis = nemesis,
+            partnerBreakdown = partners,
+            opponentBreakdown = opponents
+        )
+    }
+
+    /**
+     * Computes direct Head-to-Head & Partnership record between any two players across
+     * completed History snapshots AND the current active tournament (deduplicated by snapshot ID).
+     */
+    fun computeH2HComparison(
+        playerAName: String,
+        playerBName: String,
+        activeTournament: TournamentState?,
+        history: List<TournamentSnapshot>
+    ): H2HComparison {
+        val keyA = playerAName.trim().lowercase(Locale.getDefault())
+        val keyB = playerBName.trim().lowercase(Locale.getDefault())
+
+        var winsA = 0
+        var winsB = 0
+        var partnerWins = 0
+        var partnerLosses = 0
+        val formA = mutableListOf<Boolean>()
+
+        val sources = buildList {
+            history.filter { !it.isArchivedEarly }.sortedBy { it.dateMillis }.forEach { snap ->
+                add(Triple(snap.players, snap.rounds, snap.tiebreakerMatches))
+            }
+            if (activeTournament != null &&
+                (activeTournament.archivedHistoryId == null || history.none { it.id == activeTournament.archivedHistoryId })
+            ) {
+                add(Triple(activeTournament.players, activeTournament.rounds, activeTournament.tiebreakerMatches))
+            }
+        }
+
+        sources.forEach { (players, rounds, tbs) ->
+            val idA = players.firstOrNull { it.name.trim().lowercase(Locale.getDefault()) == keyA }?.id
+                ?: return@forEach
+            val idB = players.firstOrNull { it.name.trim().lowercase(Locale.getDefault()) == keyB }?.id
+                ?: return@forEach
+
+            rounds.sortedBy { it.roundNumber }.forEach { r ->
+                val wt = r.winnerTeam ?: return@forEach
+                val winningTeam = when (wt) {
+                    0 -> r.teamA
+                    1 -> r.teamB
+                    2 -> r.teamC
+                    else -> emptyList()
+                }
+                val idleSet = r.allIdlePlayerIds.toSet()
+                if (idA in idleSet || idB in idleSet) return@forEach
+
+                val teams = listOf(r.teamA, r.teamB, r.teamC).filter { it.isNotEmpty() }
+                val teamAOf = teams.firstOrNull { idA in it }
+                val teamBOf = teams.firstOrNull { idB in it }
+                if (teamAOf == null || teamBOf == null) return@forEach
+
+                if (teamAOf === teamBOf) {
+                    val won = idA in winningTeam
+                    if (won) partnerWins += 1 else partnerLosses += 1
+                } else {
+                    val aWon = idA in winningTeam
+                    val bWon = idB in winningTeam
+                    if (aWon && !bWon) {
+                        winsA += 1
+                        formA += true
+                    } else if (bWon && !aWon) {
+                        winsB += 1
+                        formA += false
+                    }
+                }
+            }
+
+            tbs.forEach { tb ->
+                val w = tb.winnerId ?: return@forEach
+                if (tb.involvesPair(idA, idB)) {
+                    if (w == idA) {
+                        winsA += 1
+                        formA += true
+                    } else if (w == idB) {
+                        winsB += 1
+                        formA += false
+                    }
+                }
+            }
+        }
+
+        return H2HComparison(
+            playerAName = playerAName,
+            playerBName = playerBName,
+            winsA = winsA,
+            winsB = winsB,
+            partnerWins = partnerWins,
+            partnerLosses = partnerLosses,
+            recentFormA = formA.takeLast(8)
         )
     }
 }

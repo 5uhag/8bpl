@@ -22,6 +22,7 @@ data class AppData(
 @Serializable
 data class SetupDraft(
     val playerNames: List<String> = listOf("", "", "", "", ""),
+    val playerBalls: List<Int?> = emptyList(),
     val roundCount: Int = 10,
     val prizeAmount: String = "0"
 )
@@ -29,7 +30,8 @@ data class SetupDraft(
 @Serializable
 data class Player(
     val id: String = UUID.randomUUID().toString(),
-    val name: String
+    val name: String,
+    val ballNumber: Int? = null
 )
 
 /**
@@ -155,7 +157,8 @@ data class AllTimePlayer(
     val wins: Int = 0,
     val losses: Int = 0,
     val trophies: Int = 0,
-    val winPctOverride: Double? = null
+    val winPctOverride: Double? = null,
+    val ballNumber: Int? = null
 ) {
     val computedWinPct: Double
         get() {
@@ -214,11 +217,29 @@ data class PlayerChemistry(
     val breaksCount: Int,
     val currentStreak: Int,
     val bestStreak: Int,
+    val nightsPlayed: Int = 1,
+    val awards: EarnedAwards = EarnedAwards(),
     val bestPartner: PairStat?,
+    val favoriteVictim: PairStat?,
     val nemesis: PairStat?,
     val partnerBreakdown: List<PairStat>,
     val opponentBreakdown: List<PairStat>
 )
+
+data class H2HComparison(
+    val playerAName: String,
+    val playerBName: String,
+    val winsA: Int,
+    val winsB: Int,
+    val partnerWins: Int,
+    val partnerLosses: Int,
+    val recentFormA: List<Boolean>
+) {
+    val totalMeetings: Int get() = winsA + winsB
+    val partnerPlayed: Int get() = partnerWins + partnerLosses
+    val partnerWinPct: Double
+        get() = if (partnerPlayed > 0) (partnerWins * 100.0) / partnerPlayed else 0.0
+}
 
 data class AggregatedHistoryRow(
     val playerName: String,

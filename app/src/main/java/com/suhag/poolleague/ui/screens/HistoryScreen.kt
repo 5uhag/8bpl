@@ -32,7 +32,10 @@ import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.EmojiEvents
 import androidx.compose.material.icons.outlined.ExpandMore
 import androidx.compose.material.icons.outlined.History
+import androidx.compose.foundation.clickable
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.CheckboxDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -69,7 +72,7 @@ import com.suhag.poolleague.ui.theme.tabular
 fun HistoryScreen(
     history: List<TournamentSnapshot>,
     onUpdateFinalPlacements: (String, List<FinalPlacement>) -> Unit,
-    onDeleteEntry: (String) -> Unit
+    onDeleteEntry: (String, Boolean) -> Unit
 ) {
     val c = PoolTheme.colors
     val primaryAccent = c.accent
@@ -152,21 +155,52 @@ fun HistoryScreen(
     }
 
     deleteCandidate?.let { snap ->
+        var rollbackStats by remember(snap.id) { mutableStateOf(true) }
         AlertDialog(
             onDismissRequest = { deleteCandidate = null },
             containerColor = c.card,
             title = { Text("Delete Tournament?", style = MaterialTheme.typography.titleMedium, color = c.textPrimary) },
             text = {
-                Text(
-                    "Remove \"${snap.title}\" from History? This does not alter All-Time Leaderboard stats.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = c.textSecondary
-                )
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(
+                        text = if (rollbackStats) {
+                            "Removes \"${snap.title}\" from History and rolls back its points, W–L, winnings, trophies, badges, streaks, and H2H records from the All-Time Leaderboard. Players with 0 remaining games will be removed."
+                        } else {
+                            "Removes \"${snap.title}\" from History only. All-Time Leaderboard totals remain unchanged."
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = c.textSecondary
+                    )
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(c.inputBg)
+                            .clickable { rollbackStats = !rollbackStats }
+                            .padding(horizontal = 6.dp, vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Checkbox(
+                            checked = rollbackStats,
+                            onCheckedChange = { rollbackStats = it },
+                            colors = CheckboxDefaults.colors(
+                                checkedColor = c.danger,
+                                uncheckedColor = c.textMuted,
+                                checkmarkColor = androidx.compose.ui.graphics.Color.White
+                            )
+                        )
+                        Text(
+                            text = "Also remove stats from All-Time Leaderboard",
+                            style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold),
+                            color = c.textPrimary
+                        )
+                    }
+                }
             },
             confirmButton = {
                 TextButton(onClick = {
                     if (expandedId == snap.id) expandedId = null
-                    onDeleteEntry(snap.id)
+                    onDeleteEntry(snap.id, rollbackStats)
                     deleteCandidate = null
                 }) {
                     Text("DELETE", color = c.danger, fontWeight = FontWeight.Bold)
