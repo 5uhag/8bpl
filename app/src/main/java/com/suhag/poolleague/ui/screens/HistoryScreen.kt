@@ -522,8 +522,13 @@ private fun ExpandableHistoryCard(
                                     style = MaterialTheme.typography.labelSmall.tabular(),
                                     color = c.accent
                                 )
-                                r.idlePlayerId?.let { id ->
-                                    Text("Idle: ${nameOf(id)}", style = MaterialTheme.typography.labelSmall, color = c.textMuted)
+                                val idles = r.allIdlePlayerIds
+                                if (idles.isNotEmpty()) {
+                                    Text(
+                                        "Idle: ${idles.joinToString(" & ") { nameOf(it) }}",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = c.textMuted
+                                    )
                                 }
                             }
                             val pairs = buildList {

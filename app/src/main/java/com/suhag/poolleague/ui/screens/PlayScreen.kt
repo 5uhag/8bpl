@@ -252,7 +252,7 @@ private fun SetupView(
                                 text = when (count) {
                                     4 -> "2v2 SHUFFLE"
                                     5 -> "2v2 + 1 IDLE"
-                                    else -> "3 PAIRS"
+                                    else -> "2v2 + 2 IDLE"
                                 },
                                 style = MaterialTheme.typography.labelSmall,
                                 color = if (selected) c.onAccent.copy(alpha = 0.85f) else c.textSecondary
@@ -339,11 +339,10 @@ private fun SetupView(
                         Text("LEAGUE ROUNDS", style = MaterialTheme.typography.labelMedium, color = primaryAccent)
                         Spacer(Modifier.height(2.dp))
                         Text(
-                            text = if (draft.playerNames.size == 5) {
-                                val each = draft.roundCount / 5
-                                "Fair idle rotation: ~$each sit-out(s) each"
-                            } else {
-                                "Editable anytime during play"
+                            text = when (draft.playerNames.size) {
+                                5 -> "Fair idle rotation: ~${draft.roundCount / 5} sit-out(s) each"
+                                6 -> "Fair idle rotation: ~${(draft.roundCount * 2) / 6} sit-out(s) each"
+                                else -> "Editable anytime during play"
                             },
                             style = MaterialTheme.typography.bodySmall,
                             color = c.textSecondary
@@ -567,7 +566,7 @@ private fun ActiveTournamentView(
         }
     }
     val hasPendingTiebreaker = tiebreakerMatchups.any { it.winnerId == null }
-    val hasIdle = tournament.players.size == 5
+    val hasIdle = tournament.players.size >= 5
 
     var editingRound by remember { mutableStateOf<RoundMatch?>(null) }
     var renamingPlayer by remember { mutableStateOf<Player?>(null) }
@@ -1270,7 +1269,8 @@ private fun RoundCard(
             }
         }
 
-        round.idlePlayerId?.let { idleId ->
+        val idleIds = round.allIdlePlayerIds
+        if (idleIds.isNotEmpty()) {
             Spacer(Modifier.height(9.dp))
             Row(
                 verticalAlignment = Alignment.CenterVertically,
@@ -1287,12 +1287,28 @@ private fun RoundCard(
                     tint = c.textMuted,
                     modifier = Modifier.size(13.dp)
                 )
-                PoolBallAvatar(ballNumber = ballOf(idleId), sizeDp = 16)
                 Text(
-                    text = "IDLE: ${nameOf(idleId)}",
+                    text = "IDLE:",
                     style = MaterialTheme.typography.labelSmall,
-                    color = c.textSecondary
+                    color = c.textMuted
                 )
+                idleIds.forEachIndexed { idx, idleId ->
+                    if (idx > 0) {
+                        Text(
+                            text = "&",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = c.textMuted
+                        )
+                    }
+                    PoolBallAvatar(ballNumber = ballOf(idleId), sizeDp = 16)
+                    Text(
+                        text = nameOf(idleId),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = c.textSecondary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
             }
         }
     }
@@ -1416,7 +1432,7 @@ private fun RoundEditorDialog(
     var teamA by remember(round.id) { mutableStateOf(round.teamA.toList()) }
     var teamB by remember(round.id) { mutableStateOf(round.teamB.toList()) }
     var teamC by remember(round.id) { mutableStateOf(round.teamC.toList()) }
-    var idleId by remember(round.id) { mutableStateOf(round.idlePlayerId) }
+    var idleIds by remember(round.id) { mutableStateOf(round.allIdlePlayerIds.toList()) }
     var winnerTeam by remember(round.id) { mutableStateOf(round.winnerTeam) }
     var selectedSlot by remember(round.id) { mutableStateOf<Pair<Int, Int>?>(null) }
 
@@ -1427,7 +1443,7 @@ private fun RoundEditorDialog(
         0 -> teamA.getOrNull(slot.second)
         1 -> teamB.getOrNull(slot.second)
         2 -> teamC.getOrNull(slot.second)
-        3 -> idleId
+        3 -> idleIds.getOrNull(slot.second)
         else -> null
     }
 
@@ -1436,7 +1452,7 @@ private fun RoundEditorDialog(
             0 -> teamA = teamA.toMutableList().also { it[slot.second] = pid }
             1 -> teamB = teamB.toMutableList().also { it[slot.second] = pid }
             2 -> teamC = teamC.toMutableList().also { it[slot.second] = pid }
-            3 -> idleId = pid
+            3 -> idleIds = idleIds.toMutableList().also { it[slot.second] = pid }
         }
     }
 
@@ -1503,36 +1519,8 @@ private fun RoundEditorDialog(
                 if (teamC.isNotEmpty()) {
                     EditableTeamRow("PAIR C", 2, teamC, selectedSlot, ::nameOf, ::ballOf, ::onTapSlot)
                 }
-                idleId?.let { id ->
-                    val slot = 3 to 0
-                    val isSel = selectedSlot == slot
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        Text("IDLE", style = MaterialTheme.typography.labelSmall, color = c.textMuted, modifier = Modifier.width(50.dp))
-                        Surface(
-                            modifier = Modifier.weight(1f),
-                            shape = RoundedCornerShape(8.dp),
-                            color = if (isSel) c.goldSoft else c.inputBg,
-                            border = BorderStroke(1.dp, if (isSel) c.gold else c.cardBorder),
-                            onClick = { onTapSlot(slot) }
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 9.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(7.dp)
-                            ) {
-                                PoolBallAvatar(ballNumber = ballOf(id), sizeDp = 18)
-                                Text(
-                                    text = nameOf(id),
-                                    style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
-                                    color = if (isSel) c.gold else c.textPrimary
-                                )
-                            }
-                        }
-                    }
+                if (idleIds.isNotEmpty()) {
+                    EditableTeamRow("IDLE", 3, idleIds, selectedSlot, ::nameOf, ::ballOf, ::onTapSlot)
                 }
 
                 SubtleDivider()
@@ -1578,7 +1566,8 @@ private fun RoundEditorDialog(
                                     teamA = teamA,
                                     teamB = teamB,
                                     teamC = teamC,
-                                    idlePlayerId = idleId,
+                                    idlePlayerId = idleIds.singleOrNull(),
+                                    idlePlayerIds = idleIds,
                                     winnerTeam = winnerTeam
                                 )
                             )

@@ -34,9 +34,10 @@ data class Player(
 
 /**
  * Represents one round in the league stage.
- * - 4 players: teamA (2) vs teamB (2), teamC empty, idlePlayerId null. winnerTeam: 0 or 1.
- * - 5 players: teamA (2) vs teamB (2), teamC empty, idlePlayerId = 1 player. winnerTeam: 0 or 1.
- * - 6 players: teamA (2), teamB (2), teamC (2) — 3 shuffled pairs. winnerTeam: 0, 1, or 2.
+ * - 4 players: teamA (2) vs teamB (2), teamC empty, no idle players. winnerTeam: 0 or 1.
+ * - 5 players: teamA (2) vs teamB (2), teamC empty, 1 idle player. winnerTeam: 0 or 1.
+ * - 6 players: teamA (2) vs teamB (2), teamC empty, 2 idle players rotated fairly. winnerTeam: 0 or 1.
+ *   (Legacy saved 3-pair 6P snapshots with non-empty teamC still load cleanly.)
  */
 @Serializable
 data class RoundMatch(
@@ -46,9 +47,20 @@ data class RoundMatch(
     val teamB: List<String>,
     val teamC: List<String> = emptyList(),
     val idlePlayerId: String? = null,
+    val idlePlayerIds: List<String> = emptyList(),
     val winnerTeam: Int? = null
 ) {
     val isPlayed: Boolean get() = winnerTeam != null
+
+    /**
+     * Backward-compatible accessor returning 0, 1, or 2 idle player IDs.
+     */
+    val allIdlePlayerIds: List<String>
+        get() = when {
+            idlePlayerIds.isNotEmpty() -> idlePlayerIds
+            idlePlayerId != null -> listOf(idlePlayerId)
+            else -> emptyList()
+        }
 }
 
 @Serializable

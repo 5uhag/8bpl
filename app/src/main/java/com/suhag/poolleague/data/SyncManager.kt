@@ -1,5 +1,6 @@
 package com.suhag.poolleague.data
 
+import android.util.Log
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -90,16 +91,25 @@ class SyncManager(
         val localIp = detectLocalIpv4() ?: "127.0.0.1"
 
         val socket = try {
-            ServerSocket(DEFAULT_HTTP_PORT).apply { reuseAddress = true }
-        } catch (_: Exception) {
+            ServerSocket().apply {
+                reuseAddress = true
+                bind(InetSocketAddress("0.0.0.0", DEFAULT_HTTP_PORT))
+            }
+        } catch (primaryErr: Exception) {
+            Log.w(TAG, "Port $DEFAULT_HTTP_PORT bind failed, retrying ephemeral port", primaryErr)
             try {
-                ServerSocket(0).apply { reuseAddress = true }
+                ServerSocket().apply {
+                    reuseAddress = true
+                    bind(InetSocketAddress("0.0.0.0", 0))
+                }
             } catch (e: Exception) {
+                val detail = "${e::class.java.simpleName}: ${e.message ?: "Port unavailable"}"
+                Log.e(TAG, "Failed to bind host ServerSocket on 0.0.0.0", e)
                 _state.update {
                     it.copy(
                         role = SyncRole.IDLE,
                         statusText = "Failed to host",
-                        errorText = e.message ?: "Port unavailable"
+                        errorText = detail
                     )
                 }
                 return
@@ -107,6 +117,7 @@ class SyncManager(
         }
         serverSocket = socket
         val boundPort = socket.localPort
+        Log.i(TAG, "Hosting 8BPL Sync on 0.0.0.0:$boundPort (advertised $localIp:$boundPort, PIN=$pin)")
         seenClients.clear()
 
         _state.value = SyncUiState(
@@ -324,6 +335,7 @@ class SyncManager(
             }
 
             val statusCode = pingOk.getOrNull()
+            val pingError = pingOk.exceptionOrNull()
             if (statusCode == 200) {
                 _state.update {
                     it.copy(
@@ -349,12 +361,18 @@ class SyncManager(
                     )
                 }
             } else {
+                val reason = if (pingError != null) {
+                    "${pingError::class.java.simpleName}: ${pingError.message ?: "unreachable"}"
+                } else {
+                    "HTTP $statusCode"
+                }
+                Log.e(TAG, "Ping failed for $host:$port -> $reason", pingError)
                 _state.update {
                     it.copy(
                         role = SyncRole.IDLE,
                         isSyncing = false,
                         statusText = "Connection failed",
-                        errorText = "Could not reach $host:$port"
+                        errorText = "Failed $host:$port ($reason)"
                     )
                 }
             }
@@ -415,11 +433,13 @@ class SyncManager(
                     onDataReconciled(merged, "All data synced with ${cur.hostIp}!")
                 }
             }.onFailure { err ->
+                val reason = "${err::class.java.simpleName}: ${err.message ?: "Host unreachable"}"
+                Log.e(TAG, "Sync POST failed for ${cur.hostIp}:${cur.port} -> $reason", err)
                 _state.update {
                     it.copy(
                         isSyncing = false,
                         statusText = "Sync failed",
-                        errorText = err.message ?: "Host unreachable"
+                        errorText = reason
                     )
                 }
             }
@@ -454,7 +474,9 @@ class SyncManager(
                     val text = String(packet.data, 0, packet.length, Charsets.UTF_8)
                     val beacon = json.decodeFromString<DiscoveryBeacon>(text)
                     if (beacon.app == "8BPL" && beacon.pin == pin) {
-                        val ip = beacon.host.ifBlank { packet.address.hostAddress ?: "" }
+                        val packetIp = packet.address?.hostAddress?.takeIf { isPrivateLanIpv4(it) && !isCarrierCgnatLike(it) }
+                        val advertisedIp = beacon.host.takeIf { it.isNotBlank() && isPrivateLanIpv4(it) }
+                        val ip = packetIp ?: advertisedIp ?: packet.address?.hostAddress ?: ""
                         if (ip.isNotBlank()) return ip to beacon.port
                     }
                 } catch (_: SocketTimeoutException) {
@@ -484,45 +506,97 @@ class SyncManager(
     private fun detectLocalIpv4(): String? {
         return try {
             val interfaces = NetworkInterface.getNetworkInterfaces()?.toList().orEmpty()
-            val candidates = mutableListOf<String>()
+            data class Candidate(val ip: String, val score: Int, val ifaceName: String)
+            val candidates = mutableListOf<Candidate>()
+
             for (iface in interfaces) {
                 if (!iface.isUp || iface.isLoopback) continue
+                val name = iface.name.lowercase()
+                if (isIgnoredInterface(name)) continue
+
+                val ifacePriority = when {
+                    name.startsWith("ap") || name.startsWith("swlan") -> 0 // Mobile Hotspot AP
+                    name.startsWith("wlan") -> 1 // Wi-Fi
+                    name.startsWith("eth") -> 2 // Ethernet
+                    else -> 3
+                }
+
                 for (addr in iface.inetAddresses.toList()) {
                     if (addr is Inet4Address && !addr.isLoopbackAddress) {
                         val ip = addr.hostAddress ?: continue
-                        if (ip.startsWith("192.168.") || ip.startsWith("10.") || ip.startsWith("172.")) {
-                            // Prefer wlan / hotspot interfaces first
-                            val name = iface.name.lowercase()
-                            if (name.contains("wlan") || name.contains("ap") || name.contains("swlan")) {
-                                return ip
-                            }
-                            candidates += ip
+                        val ipPriority = when {
+                            ip.startsWith("192.168.") -> 0
+                            isRfc1918_172(ip) -> 1
+                            ip.startsWith("10.") -> 2
+                            else -> continue
                         }
+                        candidates += Candidate(
+                            ip = ip,
+                            score = ifacePriority * 10 + ipPriority,
+                            ifaceName = name
+                        )
                     }
                 }
             }
-            candidates.firstOrNull()
-        } catch (_: Exception) {
+
+            val best = candidates.minByOrNull { it.score }
+            if (best != null) {
+                Log.i(TAG, "Selected host IP ${best.ip} on ${best.ifaceName} (candidates=${candidates.joinToString { "${it.ifaceName}:${it.ip}[${it.score}]" }})")
+            } else {
+                Log.w(TAG, "No suitable Wi-Fi/Hotspot IPv4 found")
+            }
+            best?.ip
+        } catch (e: Exception) {
+            Log.e(TAG, "detectLocalIpv4 failed", e)
             null
         }
     }
 
+    private fun isIgnoredInterface(name: String): Boolean {
+        return name == "lo" ||
+            name.startsWith("rmnet") ||
+            name.startsWith("v4-rmnet") ||
+            name.startsWith("ccmni") ||
+            name.startsWith("pdp") ||
+            name.startsWith("tun") ||
+            name.startsWith("ppp") ||
+            name.startsWith("clat") ||
+            name.startsWith("dummy")
+    }
+
+    private fun isRfc1918_172(ip: String): Boolean {
+        if (!ip.startsWith("172.")) return false
+        val second = ip.split('.').getOrNull(1)?.toIntOrNull() ?: return false
+        return second in 16..31
+    }
+
+    private fun isPrivateLanIpv4(ip: String): Boolean {
+        return ip.startsWith("192.168.") || isRfc1918_172(ip) || ip.startsWith("10.")
+    }
+
+    private fun isCarrierCgnatLike(ip: String): Boolean {
+        return ip.startsWith("10.")
+    }
+
     private fun collectBroadcastAddresses(): List<InetAddress> {
         val out = mutableSetOf<InetAddress>()
-        runCatching { out += InetAddress.getByName("255.255.255.255") }
         runCatching {
             val interfaces = NetworkInterface.getNetworkInterfaces()?.toList().orEmpty()
             for (iface in interfaces) {
                 if (!iface.isUp || iface.isLoopback) continue
+                val name = iface.name.lowercase()
+                if (isIgnoredInterface(name)) continue
                 iface.interfaceAddresses.forEach { ia ->
                     ia.broadcast?.let { out += it }
                 }
             }
         }
+        runCatching { out += InetAddress.getByName("255.255.255.255") }
         return out.toList()
     }
 
     companion object {
+        private const val TAG = "8BPL_Sync"
         const val DEFAULT_HTTP_PORT = 48731
         const val DEFAULT_UDP_PORT = 48732
 

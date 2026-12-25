@@ -1,0 +1,1 @@
+Fixed 6-player format to single-table 2v2 + 2 idle players with fair rotation and improved teammate/opponent shuffling.

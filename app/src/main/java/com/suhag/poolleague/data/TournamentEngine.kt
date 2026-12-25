@@ -49,9 +49,10 @@ object TournamentEngine {
 
     /**
      * Generates shuffled balanced rounds for 4, 5, or 6 players:
-     * - 4 players: 2v2 shuffled pairs, minimizing repeated teammate pairings.
+     * - 4 players: 2v2 shuffled pairs, minimizing repeated teammates & opponents.
      * - 5 players: 2v2 shuffled pairs + 1 idle player rotated evenly so everyone gets fair playtime.
-     * - 6 players: 3 shuffled pairs (teamA, teamB, teamC), minimizing repeated teammate pairings.
+     * - 6 players: 2v2 shuffled pairs + 2 idle players rotated evenly (±1) without repeating the same
+     *   idle pair back-to-back, balancing teammates & opponents across rounds.
      */
     fun generateRounds(
         players: List<Player>,
@@ -64,32 +65,52 @@ object TournamentEngine {
         val ids = players.map { it.id }
         val n = ids.size
 
-        // Track historical pair counts & idle counts from already-played rounds
+        // Track historical teammate pair counts, opponent pair counts, idle counts, & idle-pair counts
         val pairCount = mutableMapOf<Set<String>, Int>()
+        val oppCount = mutableMapOf<Set<String>, Int>()
         val idleCount = mutableMapOf<String, Int>().apply { ids.forEach { put(it, 0) } }
+        val idlePairCount = mutableMapOf<Set<String>, Int>()
 
         fun addPair(a: String, b: String) {
             val k = setOf(a, b)
             pairCount[k] = (pairCount[k] ?: 0) + 1
         }
 
+        fun addOpponents(teamA: List<String>, teamB: List<String>) {
+            for (a in teamA) {
+                for (b in teamB) {
+                    val k = setOf(a, b)
+                    oppCount[k] = (oppCount[k] ?: 0) + 1
+                }
+            }
+        }
+
         existingPlayedRounds.forEach { r ->
             if (r.teamA.size == 2) addPair(r.teamA[0], r.teamA[1])
             if (r.teamB.size == 2) addPair(r.teamB[0], r.teamB[1])
             if (r.teamC.size == 2) addPair(r.teamC[0], r.teamC[1])
-            r.idlePlayerId?.let { id -> idleCount[id] = (idleCount[id] ?: 0) + 1 }
+            if (r.teamA.size == 2 && r.teamB.size == 2 && r.teamC.isEmpty()) {
+                addOpponents(r.teamA, r.teamB)
+            }
+            val idles = r.allIdlePlayerIds
+            idles.forEach { id -> idleCount[id] = (idleCount[id] ?: 0) + 1 }
+            if (idles.size == 2) {
+                val ik = setOf(idles[0], idles[1])
+                idlePairCount[ik] = (idlePairCount[ik] ?: 0) + 1
+            }
         }
 
-        var lastIdleId: String? = existingPlayedRounds.lastOrNull()?.idlePlayerId
+        var lastIdleSet: Set<String> = existingPlayedRounds.lastOrNull()?.allIdlePlayerIds?.toSet() ?: emptySet()
         val result = ArrayList<RoundMatch>(count)
 
         for (i in 0 until count) {
             val roundNum = startRoundNumber + i
             when (n) {
                 4 -> {
-                    val (tA, tB) = pickBest4PlayerSplit(ids, pairCount, random)
+                    val (tA, tB) = pickBest4PlayerSplit(ids, pairCount, oppCount, random)
                     addPair(tA[0], tA[1])
                     addPair(tB[0], tB[1])
+                    addOpponents(tA, tB)
                     result += RoundMatch(roundNumber = roundNum, teamA = tA, teamB = tB)
                 }
 
@@ -97,36 +118,47 @@ object TournamentEngine {
                     // Pick player with minimum idle count; avoid immediate back-to-back idle when possible
                     val minIdle = ids.minOf { idleCount[it] ?: 0 }
                     var candidates = ids.filter { (idleCount[it] ?: 0) == minIdle }
-                    if (candidates.size > 1 && lastIdleId != null) {
-                        val nonRepeat = candidates.filter { it != lastIdleId }
+                    if (candidates.size > 1 && lastIdleSet.isNotEmpty()) {
+                        val nonRepeat = candidates.filter { it !in lastIdleSet }
                         if (nonRepeat.isNotEmpty()) candidates = nonRepeat
                     }
                     val chosenIdle = candidates[random.nextInt(candidates.size)]
                     idleCount[chosenIdle] = (idleCount[chosenIdle] ?: 0) + 1
-                    lastIdleId = chosenIdle
+                    lastIdleSet = setOf(chosenIdle)
 
                     val active = ids.filter { it != chosenIdle }
-                    val (tA, tB) = pickBest4PlayerSplit(active, pairCount, random)
+                    val (tA, tB) = pickBest4PlayerSplit(active, pairCount, oppCount, random)
                     addPair(tA[0], tA[1])
                     addPair(tB[0], tB[1])
+                    addOpponents(tA, tB)
                     result += RoundMatch(
                         roundNumber = roundNum,
                         teamA = tA,
                         teamB = tB,
-                        idlePlayerId = chosenIdle
+                        idlePlayerId = chosenIdle,
+                        idlePlayerIds = listOf(chosenIdle)
                     )
                 }
 
                 6 -> {
-                    val (tA, tB, tC) = pickBest6PlayerSplit(ids, pairCount, random)
+                    val chosenIdlePair = pickBestIdlePairFor6(ids, idleCount, idlePairCount, lastIdleSet, random)
+                    chosenIdlePair.forEach { id -> idleCount[id] = (idleCount[id] ?: 0) + 1 }
+                    val idleKey = chosenIdlePair.toSet()
+                    idlePairCount[idleKey] = (idlePairCount[idleKey] ?: 0) + 1
+                    lastIdleSet = idleKey
+
+                    val active = ids.filter { it !in idleKey }
+                    val (tA, tB) = pickBest4PlayerSplit(active, pairCount, oppCount, random)
                     addPair(tA[0], tA[1])
                     addPair(tB[0], tB[1])
-                    addPair(tC[0], tC[1])
+                    addOpponents(tA, tB)
                     result += RoundMatch(
                         roundNumber = roundNum,
                         teamA = tA,
                         teamB = tB,
-                        teamC = tC
+                        teamC = emptyList(),
+                        idlePlayerId = null,
+                        idlePlayerIds = chosenIdlePair
                     )
                 }
             }
@@ -134,9 +166,42 @@ object TournamentEngine {
         return result
     }
 
+    private fun pickBestIdlePairFor6(
+        sixIds: List<String>,
+        idleCount: Map<String, Int>,
+        idlePairCount: Map<Set<String>, Int>,
+        lastIdleSet: Set<String>,
+        random: Random
+    ): List<String> {
+        val pairs = ArrayList<List<String>>(15)
+        for (i in 0 until sixIds.size) {
+            for (j in i + 1 until sixIds.size) {
+                pairs += listOf(sixIds[i], sixIds[j])
+            }
+        }
+        val shuffled = pairs.shuffled(random)
+        val nonExactRepeat = shuffled.filter { it.toSet() != lastIdleSet }
+        val pool = if (nonExactRepeat.isNotEmpty()) nonExactRepeat else shuffled
+
+        return pool.minBy { pair ->
+            val a = pair[0]
+            val b = pair[1]
+            val ca = idleCount[a] ?: 0
+            val cb = idleCount[b] ?: 0
+            // Strongly prefer players with lowest idle counts (guarantees ±1 balance),
+            // avoid repeating the same resting pair, and discourage overlapping with lastIdleSet.
+            val simCounts = sixIds.map { id -> (idleCount[id] ?: 0) + if (id == a || id == b) 1 else 0 }
+            val spread = (simCounts.maxOrNull() ?: 0) - (simCounts.minOrNull() ?: 0)
+            val pairRepeat = idlePairCount[setOf(a, b)] ?: 0
+            val overlapPrev = (if (a in lastIdleSet) 1 else 0) + (if (b in lastIdleSet) 1 else 0)
+            (spread * 1000) + ((ca + cb) * 50) + (pairRepeat * 15) + (overlapPrev * 6)
+        }
+    }
+
     private fun pickBest4PlayerSplit(
         fourIds: List<String>,
         pairCount: Map<Set<String>, Int>,
+        oppCount: Map<Set<String>, Int>,
         random: Random
     ): Pair<List<String>, List<String>> {
         // There are exactly 3 unique ways to partition 4 players into 2 pairs
@@ -148,7 +213,14 @@ object TournamentEngine {
         ).shuffled(random)
 
         return options.minBy { (a, b) ->
-            (pairCount[setOf(a[0], a[1])] ?: 0) + (pairCount[setOf(b[0], b[1])] ?: 0)
+            val tA = pairCount[setOf(a[0], a[1])] ?: 0
+            val tB = pairCount[setOf(b[0], b[1])] ?: 0
+            val opp = (oppCount[setOf(a[0], b[0])] ?: 0) +
+                (oppCount[setOf(a[0], b[1])] ?: 0) +
+                (oppCount[setOf(a[1], b[0])] ?: 0) +
+                (oppCount[setOf(a[1], b[1])] ?: 0)
+            // Weight teammate balance strongly, opponent balance as secondary tiebreak
+            ((tA * tA) + (tB * tB)) * 10 + opp
         }
     }
 
@@ -269,7 +341,7 @@ object TournamentEngine {
         }
 
         rounds.forEach { r ->
-            r.idlePlayerId?.let { id ->
+            r.allIdlePlayerIds.forEach { id ->
                 idle[id] = (idle[id] ?: 0) + 1
             }
             val wt = r.winnerTeam ?: return@forEach

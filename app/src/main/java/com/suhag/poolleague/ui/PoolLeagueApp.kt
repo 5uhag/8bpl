@@ -483,7 +483,7 @@ fun PoolLeagueApp(
                                 color = c.textPrimary
                             )
                             Text(
-                                text = "v1.0.0",
+                                text = "v1.0.1",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = c.gold
                             )
