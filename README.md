@@ -31,7 +31,7 @@ Offline-first, 100% native Android app built with **Kotlin**, **Jetpack Compose*
 - **IPL-Style Top 4 Playoffs:** `Qualifier 1` (`#1 vs #2`), `Eliminator` (`#3 vs #4`), `Qualifier 2`, and `Grand Final` with auto-advance, editable winners, prize pool tracking (₹), and one-click trophy award & archive.
 - **3D Metallic Canvas Trophies & Playful Placement Badges:**
   - Custom `Canvas`-drawn metallic Gold (**1st**), Silver (**2nd**), and Bronze (**3rd**) trophy icons with multi-stop gradients, specular highlights, and centered rank numerals.
-  - Icon-only prank badges for **4th (`🪣`)**, **5th (`🍆`)**, and **6th / last (`🖕`)**.
+  - Icon-only prank badges for **4th (`🪣`)**, **5th (`🍆`)**, and **6th / last (`💩`)**.
   - Cumulative earned awards computed directly from completed tournaments in History (never drifted from row index).
 - **All-Time Leaderboard & Tournament History:** Ranked strictly by Gold → Silver → Bronze → Points → Win %, inline stat editing, expandable tournament archives with post-playoff standings, manual `FIX ORDER` override, tiebreaker logs, and `UNDO` on delete.
 - **Offline Local LAN P2P Sync (`Sync Session`):** Host a session with a 4-digit Join PIN over the same Wi-Fi network or mobile hotspot and reconcile History, Active Tournament, Tiebreakers, and Leaderboard with one tap (`SYNC ALL DATA`).

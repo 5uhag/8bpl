@@ -753,7 +753,7 @@ private fun ActiveBracketView(
             )
         }
 
-        // Eliminated chips (5th Eggplant, 6th / Last Middle Finger)
+        // Eliminated chips (5th Eggplant, 6th / Last Poop)
         if (bracket.eliminatedIds.isNotEmpty()) {
             item(key = "eliminated") {
                 Spacer(Modifier.height(6.dp))

@@ -522,13 +522,22 @@ private fun ExpandableHistoryCard(
                                     style = MaterialTheme.typography.labelSmall.tabular(),
                                     color = c.accent
                                 )
-                                val idles = r.allIdlePlayerIds
-                                if (idles.isNotEmpty()) {
-                                    Text(
-                                        "Idle: ${idles.joinToString(" & ") { nameOf(it) }}",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = c.textMuted
-                                    )
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    r.breakerId?.let { bid ->
+                                        Text(
+                                            "Break: ${nameOf(bid)}",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = c.gold
+                                        )
+                                    }
+                                    val idles = r.allIdlePlayerIds
+                                    if (idles.isNotEmpty()) {
+                                        Text(
+                                            "Idle: ${idles.joinToString(" & ") { nameOf(it) }}",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = c.textMuted
+                                        )
+                                    }
                                 }
                             }
                             val pairs = buildList {

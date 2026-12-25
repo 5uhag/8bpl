@@ -65,11 +65,12 @@ object TournamentEngine {
         val ids = players.map { it.id }
         val n = ids.size
 
-        // Track historical teammate pair counts, opponent pair counts, idle counts, & idle-pair counts
+        // Track historical teammate pair counts, opponent pair counts, idle counts, idle-pair counts, & break counts
         val pairCount = mutableMapOf<Set<String>, Int>()
         val oppCount = mutableMapOf<Set<String>, Int>()
         val idleCount = mutableMapOf<String, Int>().apply { ids.forEach { put(it, 0) } }
         val idlePairCount = mutableMapOf<Set<String>, Int>()
+        val breakCount = mutableMapOf<String, Int>().apply { ids.forEach { put(it, 0) } }
 
         fun addPair(a: String, b: String) {
             val k = setOf(a, b)
@@ -98,9 +99,13 @@ object TournamentEngine {
                 val ik = setOf(idles[0], idles[1])
                 idlePairCount[ik] = (idlePairCount[ik] ?: 0) + 1
             }
+            r.breakerId?.let { bid ->
+                if (bid in breakCount) breakCount[bid] = (breakCount[bid] ?: 0) + 1
+            }
         }
 
         var lastIdleSet: Set<String> = existingPlayedRounds.lastOrNull()?.allIdlePlayerIds?.toSet() ?: emptySet()
+        var lastBreakerId: String? = existingPlayedRounds.lastOrNull()?.breakerId
         val result = ArrayList<RoundMatch>(count)
 
         for (i in 0 until count) {
@@ -111,7 +116,15 @@ object TournamentEngine {
                     addPair(tA[0], tA[1])
                     addPair(tB[0], tB[1])
                     addOpponents(tA, tB)
-                    result += RoundMatch(roundNumber = roundNum, teamA = tA, teamB = tB)
+                    val breaker = pickNextBreaker(tA + tB, breakCount, lastBreakerId, random)
+                    breakCount[breaker] = (breakCount[breaker] ?: 0) + 1
+                    lastBreakerId = breaker
+                    result += RoundMatch(
+                        roundNumber = roundNum,
+                        teamA = tA,
+                        teamB = tB,
+                        breakerId = breaker
+                    )
                 }
 
                 5 -> {
@@ -131,12 +144,16 @@ object TournamentEngine {
                     addPair(tA[0], tA[1])
                     addPair(tB[0], tB[1])
                     addOpponents(tA, tB)
+                    val breaker = pickNextBreaker(tA + tB, breakCount, lastBreakerId, random)
+                    breakCount[breaker] = (breakCount[breaker] ?: 0) + 1
+                    lastBreakerId = breaker
                     result += RoundMatch(
                         roundNumber = roundNum,
                         teamA = tA,
                         teamB = tB,
                         idlePlayerId = chosenIdle,
-                        idlePlayerIds = listOf(chosenIdle)
+                        idlePlayerIds = listOf(chosenIdle),
+                        breakerId = breaker
                     )
                 }
 
@@ -152,18 +169,85 @@ object TournamentEngine {
                     addPair(tA[0], tA[1])
                     addPair(tB[0], tB[1])
                     addOpponents(tA, tB)
+                    val breaker = pickNextBreaker(tA + tB, breakCount, lastBreakerId, random)
+                    breakCount[breaker] = (breakCount[breaker] ?: 0) + 1
+                    lastBreakerId = breaker
                     result += RoundMatch(
                         roundNumber = roundNum,
                         teamA = tA,
                         teamB = tB,
                         teamC = emptyList(),
                         idlePlayerId = null,
-                        idlePlayerIds = chosenIdlePair
+                        idlePlayerIds = chosenIdlePair,
+                        breakerId = breaker
                     )
                 }
             }
         }
         return result
+    }
+
+    /**
+     * Picks the fairest active breaker:
+     * - Strictly chosen from activeIds (NEVER an idle player).
+     * - Minimizes total break count (±1 balance).
+     * - Avoids assigning the same player back-to-back whenever another balanced candidate exists.
+     */
+    private fun pickNextBreaker(
+        activeIds: List<String>,
+        breakCount: Map<String, Int>,
+        lastBreakerId: String?,
+        random: Random
+    ): String {
+        val minBreaks = activeIds.minOf { breakCount[it] ?: 0 }
+        var candidates = activeIds.filter { (breakCount[it] ?: 0) == minBreaks }
+        if (candidates.size > 1 && lastBreakerId != null) {
+            val nonRepeat = candidates.filter { it != lastBreakerId }
+            if (nonRepeat.isNotEmpty()) candidates = nonRepeat
+        } else if (candidates.size == 1 && candidates[0] == lastBreakerId && activeIds.size > 1) {
+            // Avoid back-to-back breaker even if that means picking someone with +1 break (still within ±1!)
+            val altMin = activeIds.filter { it != lastBreakerId }.minOf { breakCount[it] ?: 0 }
+            if (altMin <= minBreaks + 1) {
+                candidates = activeIds.filter { it != lastBreakerId && (breakCount[it] ?: 0) == altMin }
+            }
+        }
+        return candidates[random.nextInt(candidates.size)]
+    }
+
+    /**
+     * Ensures every round in a tournament has a valid active breakerId (backward-compatible loader
+     * for older saved JSON tournaments missing breakerId, and fixes invalid/idle breakers after edits).
+     */
+    fun ensureBreakers(tournament: TournamentState, random: Random = Random.Default): TournamentState {
+        val breakCount = mutableMapOf<String, Int>().apply {
+            tournament.players.forEach { put(it.id, 0) }
+        }
+        var lastBreakerId: String? = null
+        var changed = false
+
+        val fixedRounds = tournament.rounds.map { r ->
+            val active = (r.teamA + r.teamB + r.teamC).distinct()
+            val idleSet = r.allIdlePlayerIds.toSet()
+            val validActive = active.filter { it !in idleSet }
+            val currentBreaker = r.breakerId
+            val isValid = currentBreaker != null && currentBreaker in validActive
+
+            val chosen = if (isValid) {
+                currentBreaker!!
+            } else if (validActive.isNotEmpty()) {
+                changed = true
+                pickNextBreaker(validActive, breakCount, lastBreakerId, random)
+            } else {
+                null
+            }
+
+            if (chosen != null) {
+                breakCount[chosen] = (breakCount[chosen] ?: 0) + 1
+                lastBreakerId = chosen
+            }
+            if (chosen != r.breakerId) r.copy(breakerId = chosen) else r
+        }
+        return if (changed) tournament.copy(rounds = fixedRounds) else tournament
     }
 
     private fun pickBestIdlePairFor6(

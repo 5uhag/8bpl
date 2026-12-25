@@ -37,6 +37,7 @@ import androidx.compose.material.icons.outlined.EmojiEvents
 import androidx.compose.material.icons.outlined.PlayArrow
 import androidx.compose.material.icons.outlined.Remove
 import androidx.compose.material.icons.outlined.Shuffle
+import androidx.compose.material.icons.outlined.SportsBaseball
 import androidx.compose.material.icons.outlined.SwapHoriz
 import androidx.compose.material.icons.outlined.Weekend
 import androidx.compose.material3.AlertDialog
@@ -340,9 +341,9 @@ private fun SetupView(
                         Spacer(Modifier.height(2.dp))
                         Text(
                             text = when (draft.playerNames.size) {
-                                5 -> "Fair idle rotation: ~${draft.roundCount / 5} sit-out(s) each"
-                                6 -> "Fair idle rotation: ~${(draft.roundCount * 2) / 6} sit-out(s) each"
-                                else -> "Editable anytime during play"
+                                5 -> "Fair idle: ~${draft.roundCount / 5} each • Use multiples of 5 (5, 10, 15)"
+                                6 -> "Fair idle: ~${(draft.roundCount * 2) / 6} each • Use multiples of 3 or 6 (6, 9, 12)"
+                                else -> "Balanced breaks: multiples of 4 (4, 8, 12)"
                             },
                             style = MaterialTheme.typography.bodySmall,
                             color = c.textSecondary
@@ -1270,44 +1271,85 @@ private fun RoundCard(
         }
 
         val idleIds = round.allIdlePlayerIds
-        if (idleIds.isNotEmpty()) {
+        val breakerId = round.breakerId
+        if (breakerId != null || idleIds.isNotEmpty()) {
             Spacer(Modifier.height(9.dp))
             Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                modifier = Modifier
-                    .clip(RoundedCornerShape(8.dp))
-                    .background(c.cardRaised)
-                    .border(1.dp, c.hairline, RoundedCornerShape(8.dp))
-                    .padding(horizontal = 9.dp, vertical = 4.dp)
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Icon(
-                    Icons.Outlined.Weekend,
-                    contentDescription = null,
-                    tint = c.textMuted,
-                    modifier = Modifier.size(13.dp)
-                )
-                Text(
-                    text = "IDLE:",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = c.textMuted
-                )
-                idleIds.forEachIndexed { idx, idleId ->
-                    if (idx > 0) {
+                if (breakerId != null) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(5.dp),
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(c.goldSoft)
+                            .border(1.dp, c.goldBorder.copy(alpha = 0.45f), RoundedCornerShape(8.dp))
+                            .padding(horizontal = 8.dp, vertical = 4.dp)
+                    ) {
+                        Icon(
+                            Icons.Outlined.SportsBaseball,
+                            contentDescription = "Breaks",
+                            tint = c.gold,
+                            modifier = Modifier.size(12.dp)
+                        )
                         Text(
-                            text = "&",
+                            text = "BREAK:",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = c.gold
+                        )
+                        PoolBallAvatar(ballNumber = ballOf(breakerId), sizeDp = 15)
+                        Text(
+                            text = nameOf(breakerId),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = c.textPrimary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+                if (idleIds.isNotEmpty()) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(5.dp),
+                        modifier = Modifier
+                            .weight(1f, fill = false)
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(c.cardRaised)
+                            .border(1.dp, c.hairline, RoundedCornerShape(8.dp))
+                            .padding(horizontal = 8.dp, vertical = 4.dp)
+                    ) {
+                        Icon(
+                            Icons.Outlined.Weekend,
+                            contentDescription = null,
+                            tint = c.textMuted,
+                            modifier = Modifier.size(12.dp)
+                        )
+                        Text(
+                            text = "IDLE:",
                             style = MaterialTheme.typography.labelSmall,
                             color = c.textMuted
                         )
+                        idleIds.forEachIndexed { idx, idleId ->
+                            if (idx > 0) {
+                                Text(
+                                    text = "&",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = c.textMuted
+                                )
+                            }
+                            PoolBallAvatar(ballNumber = ballOf(idleId), sizeDp = 15)
+                            Text(
+                                text = nameOf(idleId),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = c.textSecondary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
                     }
-                    PoolBallAvatar(ballNumber = ballOf(idleId), sizeDp = 16)
-                    Text(
-                        text = nameOf(idleId),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = c.textSecondary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
                 }
             }
         }
@@ -1433,6 +1475,7 @@ private fun RoundEditorDialog(
     var teamB by remember(round.id) { mutableStateOf(round.teamB.toList()) }
     var teamC by remember(round.id) { mutableStateOf(round.teamC.toList()) }
     var idleIds by remember(round.id) { mutableStateOf(round.allIdlePlayerIds.toList()) }
+    var breakerId by remember(round.id) { mutableStateOf(round.breakerId) }
     var winnerTeam by remember(round.id) { mutableStateOf(round.winnerTeam) }
     var selectedSlot by remember(round.id) { mutableStateOf<Pair<Int, Int>?>(null) }
 
@@ -1523,6 +1566,39 @@ private fun RoundEditorDialog(
                     EditableTeamRow("IDLE", 3, idleIds, selectedSlot, ::nameOf, ::ballOf, ::onTapSlot)
                 }
 
+                // Editable active breaker selector (never idle)
+                val activePlayers = (teamA + teamB + teamC).distinct()
+                if (activePlayers.isNotEmpty()) {
+                    val effectiveBreaker = breakerId?.takeIf { it in activePlayers } ?: activePlayers.first()
+                    SubtleDivider()
+                    Text("WHO BREAKS", style = MaterialTheme.typography.labelSmall, color = c.gold)
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(5.dp)
+                    ) {
+                        activePlayers.forEach { pid ->
+                            val active = effectiveBreaker == pid
+                            Surface(
+                                modifier = Modifier.weight(1f),
+                                shape = RoundedCornerShape(8.dp),
+                                color = if (active) c.goldSoft else c.inputBg,
+                                border = BorderStroke(if (active) 1.4.dp else 1.dp, if (active) c.gold else c.cardBorder),
+                                onClick = { breakerId = pid }
+                            ) {
+                                Text(
+                                    text = nameOf(pid),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = if (active) c.gold else c.textSecondary,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    textAlign = TextAlign.Center,
+                                    modifier = Modifier.padding(horizontal = 4.dp, vertical = 7.dp)
+                                )
+                            }
+                        }
+                    }
+                }
+
                 SubtleDivider()
                 Text("WINNER", style = MaterialTheme.typography.labelSmall, color = c.textSecondary)
                 Row(
@@ -1568,6 +1644,7 @@ private fun RoundEditorDialog(
                                     teamC = teamC,
                                     idlePlayerId = idleIds.singleOrNull(),
                                     idlePlayerIds = idleIds,
+                                    breakerId = breakerId?.takeIf { it in (teamA + teamB + teamC) },
                                     winnerTeam = winnerTeam
                                 )
                             )

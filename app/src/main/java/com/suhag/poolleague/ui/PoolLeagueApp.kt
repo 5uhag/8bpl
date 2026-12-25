@@ -1,6 +1,8 @@
 package com.suhag.poolleague.ui
 
+import android.app.Activity
 import android.content.Intent
+import android.view.WindowManager
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
@@ -61,6 +63,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import kotlinx.coroutines.Job
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -90,6 +93,7 @@ import com.suhag.poolleague.ui.screens.HistoryScreen
 import com.suhag.poolleague.ui.screens.LeaderboardScreen
 import com.suhag.poolleague.ui.screens.PlayScreen
 import com.suhag.poolleague.ui.theme.PoolTheme
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -112,15 +116,42 @@ fun PoolLeagueApp(
     var snackbarJob by remember { mutableStateOf<Job?>(null) }
     val syncState by viewModel.syncState.collectAsState()
 
+    // Keep screen awake while on Play tab during an active tournament
+    val keepScreenOn = state.selectedTab == AppTab.PLAY && state.activeTournament != null
+    DisposableEffect(keepScreenOn, context) {
+        val window = (context as? Activity)?.window
+        if (keepScreenOn) {
+            window?.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        } else {
+            window?.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        }
+        onDispose {
+            window?.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        }
+    }
+
     fun showImmediateSnackbar(msg: UiMessage) {
         snackbarJob?.cancel()
         snackbarHostState.currentSnackbarData?.dismiss()
         snackbarJob = scope.launch {
+            val timerJob = if (msg.durationMs != null) {
+                launch {
+                    delay(msg.durationMs)
+                    snackbarHostState.currentSnackbarData?.dismiss()
+                }
+            } else {
+                null
+            }
             val result = snackbarHostState.showSnackbar(
                 message = msg.text,
                 actionLabel = msg.actionLabel,
-                duration = if (msg.actionLabel != null) SnackbarDuration.Long else SnackbarDuration.Short
+                duration = when {
+                    msg.durationMs != null -> SnackbarDuration.Indefinite
+                    msg.actionLabel != null -> SnackbarDuration.Long
+                    else -> SnackbarDuration.Short
+                }
             )
+            timerJob?.cancel()
             if (result == SnackbarResult.ActionPerformed) {
                 msg.onAction?.invoke()
             }

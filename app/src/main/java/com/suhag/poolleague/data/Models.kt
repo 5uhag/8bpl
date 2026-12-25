@@ -48,6 +48,7 @@ data class RoundMatch(
     val teamC: List<String> = emptyList(),
     val idlePlayerId: String? = null,
     val idlePlayerIds: List<String> = emptyList(),
+    val breakerId: String? = null,
     val winnerTeam: Int? = null
 ) {
     val isPlayed: Boolean get() = winnerTeam != null

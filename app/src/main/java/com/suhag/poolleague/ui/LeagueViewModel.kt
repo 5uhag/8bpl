@@ -44,6 +44,7 @@ data class LeagueUiState(
 data class UiMessage(
     val text: String,
     val actionLabel: String? = null,
+    val durationMs: Long? = null,
     val onAction: (() -> Unit)? = null
 )
 
@@ -73,12 +74,13 @@ class LeagueViewModel(application: Application) : AndroidViewModel(application) 
             )
         },
         onDataReconciled = { merged, message ->
-            val standings = merged.activeTournament?.let {
+            val fixedActive = merged.activeTournament?.let { TournamentEngine.ensureBreakers(it) }
+            val standings = fixedActive?.let {
                 TournamentEngine.computeStandings(it.players, it.rounds, it.tiebreakerMatches)
             } ?: emptyList()
             updateAndPersist { state ->
                 state.copy(
-                    activeTournament = merged.activeTournament,
+                    activeTournament = fixedActive,
                     standings = standings,
                     leaderboard = TournamentEngine.sortLeaderboard(merged.leaderboard),
                     history = merged.history.sortedByDescending { it.dateMillis }
@@ -115,7 +117,7 @@ class LeagueViewModel(application: Application) : AndroidViewModel(application) 
     private fun loadInitialState(): LeagueUiState {
         // Synchronous load of tiny local JSON (<2ms) so launch has zero flash or loading screen.
         val data = storage.loadSync()
-        val active = data.activeTournament
+        val active = data.activeTournament?.let { TournamentEngine.ensureBreakers(it) }
         val standings = active?.let {
             TournamentEngine.computeStandings(it.players, it.rounds, it.tiebreakerMatches)
         } ?: emptyList()
@@ -179,8 +181,20 @@ class LeagueViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
-    private fun notify(msg: String, actionLabel: String? = null, onAction: (() -> Unit)? = null) {
-        _messages.tryEmit(UiMessage(text = msg, actionLabel = actionLabel, onAction = onAction))
+    private fun notify(
+        msg: String,
+        actionLabel: String? = null,
+        durationMs: Long? = null,
+        onAction: (() -> Unit)? = null
+    ) {
+        _messages.tryEmit(
+            UiMessage(
+                text = msg,
+                actionLabel = actionLabel,
+                durationMs = durationMs,
+                onAction = onAction
+            )
+        )
     }
 
     fun selectTab(tab: AppTab) {
@@ -320,14 +334,33 @@ class LeagueViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     fun recordRoundWinner(roundId: String, winnerTeam: Int?) {
+        val prevRound = _uiState.value.activeTournament?.rounds?.firstOrNull { it.id == roundId } ?: return
+        val previousWinner = prevRound.winnerTeam
+        val newWinner = if (previousWinner == winnerTeam) null else winnerTeam
+
         updateActive { t ->
             val rounds = t.rounds.map { r ->
-                if (r.id == roundId) {
-                    val toggled = if (r.winnerTeam == winnerTeam) null else winnerTeam
-                    r.copy(winnerTeam = toggled)
-                } else {
-                    r
-                }
+                if (r.id == roundId) r.copy(winnerTeam = newWinner) else r
+            }
+            t.copy(rounds = rounds)
+        }
+        val msgText = if (newWinner != null) {
+            "Round ${prevRound.roundNumber} winner recorded"
+        } else {
+            "Round ${prevRound.roundNumber} result cleared"
+        }
+        notify(
+            msg = msgText,
+            actionLabel = "UNDO",
+            durationMs = 4000L,
+            onAction = { restoreRoundWinner(roundId, previousWinner) }
+        )
+    }
+
+    private fun restoreRoundWinner(roundId: String, winnerTeam: Int?) {
+        updateActive { t ->
+            val rounds = t.rounds.map { r ->
+                if (r.id == roundId) r.copy(winnerTeam = winnerTeam) else r
             }
             t.copy(rounds = rounds)
         }
@@ -336,7 +369,7 @@ class LeagueViewModel(application: Application) : AndroidViewModel(application) 
     fun updateRound(updatedRound: RoundMatch) {
         updateActive { t ->
             val rounds = t.rounds.map { if (it.id == updatedRound.id) updatedRound else it }
-            t.copy(rounds = rounds)
+            TournamentEngine.ensureBreakers(t.copy(rounds = rounds))
         }
         notify("Round ${updatedRound.roundNumber} updated")
     }
@@ -644,14 +677,15 @@ class LeagueViewModel(application: Application) : AndroidViewModel(application) 
                 storage.decodeBackup(rawJson)
             }
             result.onSuccess { data ->
-                val standings = data.activeTournament?.let {
+                val fixedActive = data.activeTournament?.let { TournamentEngine.ensureBreakers(it) }
+                val standings = fixedActive?.let {
                     TournamentEngine.computeStandings(it.players, it.rounds, it.tiebreakerMatches)
                 } ?: emptyList()
                 updateAndPersist { state ->
                     state.copy(
                         themeMode = data.themeMode,
                         setupDraft = data.setupDraft,
-                        activeTournament = data.activeTournament,
+                        activeTournament = fixedActive,
                         standings = standings,
                         leaderboard = TournamentEngine.sortLeaderboard(data.leaderboard),
                         history = data.history.sortedByDescending { it.dateMillis }

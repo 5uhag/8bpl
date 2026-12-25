@@ -453,7 +453,7 @@ fun MetallicTrophyIcon(
  * - 3rd: Custom metallic Bronze Trophy Canvas icon
  * - 4th: 🪣
  * - 5th: 🍆
- * - 6th+ (or last in 6+): 🖕
+ * - 6th+ (or last in 6+): 💩
  */
 @Composable
 fun RankRewardBadge(
@@ -482,7 +482,7 @@ fun RankRewardBadge(
             modifier = modifier
         )
         rank >= 6 || (totalPlayers >= 6 && rank == totalPlayers) -> Text(
-            text = "🖕",
+            text = "💩",
             fontSize = (sizeDp - 2).sp,
             lineHeight = sizeDp.sp,
             modifier = modifier
