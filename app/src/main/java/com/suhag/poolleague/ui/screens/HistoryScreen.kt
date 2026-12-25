@@ -562,6 +562,18 @@ private fun ExpandableHistoryCard(
                                     }
                                 }
                             }
+                            if (r.tags.isNotEmpty()) {
+                                Spacer(Modifier.height(3.dp))
+                                Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                                    r.tags.forEach { tag ->
+                                        StatusBadge(
+                                            text = tag,
+                                            textColor = c.gold,
+                                            bgColor = c.goldSoft
+                                        )
+                                    }
+                                }
+                            }
                         }
                     }
                 }

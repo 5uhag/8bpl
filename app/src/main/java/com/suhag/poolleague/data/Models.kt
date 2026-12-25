@@ -49,7 +49,8 @@ data class RoundMatch(
     val idlePlayerId: String? = null,
     val idlePlayerIds: List<String> = emptyList(),
     val breakerId: String? = null,
-    val winnerTeam: Int? = null
+    val winnerTeam: Int? = null,
+    val tags: List<String> = emptyList()
 ) {
     val isPlayed: Boolean get() = winnerTeam != null
 
@@ -186,6 +187,50 @@ data class EarnedAwards(
         get() = goldCount == 0 && silverCount == 0 && bronzeCount == 0 &&
             bucketCount == 0 && eggplantCount == 0 && lastCount == 0
 }
+
+val QUICK_MATCH_TAGS = listOf(
+    "Break & Run",
+    "8-Ball Scratch",
+    "Clutch",
+    "Foul Win"
+)
+
+data class PairStat(
+    val otherPlayerId: String,
+    val otherPlayerName: String,
+    val wins: Int,
+    val losses: Int,
+    val winPct: Double
+) {
+    val played: Int get() = wins + losses
+}
+
+data class PlayerChemistry(
+    val playerId: String,
+    val playerName: String,
+    val totalWins: Int,
+    val totalLosses: Int,
+    val winPct: Double,
+    val breaksCount: Int,
+    val currentStreak: Int,
+    val bestStreak: Int,
+    val bestPartner: PairStat?,
+    val nemesis: PairStat?,
+    val partnerBreakdown: List<PairStat>,
+    val opponentBreakdown: List<PairStat>
+)
+
+data class AggregatedHistoryRow(
+    val playerName: String,
+    val normalizedKey: String,
+    val wins: Int,
+    val losses: Int,
+    val winPct: Double,
+    val tournamentsPlayed: Int,
+    val currentStreak: Int,
+    val bestStreak: Int,
+    val awards: EarnedAwards
+)
 
 @Serializable
 data class TournamentSnapshot(

@@ -897,4 +897,254 @@ object TournamentEngine {
                 .thenBy { it.name.lowercase(Locale.getDefault()) }
         )
     }
+
+    /**
+     * Computes each player's current consecutive streak from completed league rounds (ignoring idle & unplayed).
+     * Positive = win streak (e.g. +3 → 🔥3), Negative = loss streak (e.g. -3 → ❄️3).
+     */
+    fun computeCurrentStreaks(
+        players: List<Player>,
+        rounds: List<RoundMatch>
+    ): Map<String, Int> {
+        val result = mutableMapOf<String, Int>().apply { players.forEach { put(it.id, 0) } }
+        rounds.sortedBy { it.roundNumber }.forEach { r ->
+            val wt = r.winnerTeam ?: return@forEach
+            val winningTeam = when (wt) {
+                0 -> r.teamA
+                1 -> r.teamB
+                2 -> r.teamC
+                else -> emptyList()
+            }
+            val active = (r.teamA + r.teamB + r.teamC).distinct()
+            val idleSet = r.allIdlePlayerIds.toSet()
+            active.forEach { pid ->
+                if (pid in idleSet) return@forEach
+                val won = pid in winningTeam
+                val cur = result[pid] ?: 0
+                result[pid] = if (won) {
+                    if (cur >= 0) cur + 1 else 1
+                } else {
+                    if (cur <= 0) cur - 1 else -1
+                }
+            }
+        }
+        return result
+    }
+
+    /**
+     * Computes dynamic Pair Chemistry & Head-to-Head stats from completed rounds in the current league
+     * (ignoring idle and unplayed rounds). Also tracks breaksCount and current/best win streaks.
+     */
+    fun computePlayerChemistry(
+        players: List<Player>,
+        rounds: List<RoundMatch>
+    ): Map<String, PlayerChemistry> {
+        val nameById = players.associate { it.id to it.name }
+        val totalWins = mutableMapOf<String, Int>().apply { players.forEach { put(it.id, 0) } }
+        val totalLosses = mutableMapOf<String, Int>().apply { players.forEach { put(it.id, 0) } }
+        val breaks = mutableMapOf<String, Int>().apply { players.forEach { put(it.id, 0) } }
+        val curStreak = mutableMapOf<String, Int>().apply { players.forEach { put(it.id, 0) } }
+        val bestWinStreak = mutableMapOf<String, Int>().apply { players.forEach { put(it.id, 0) } }
+
+        // player -> other -> Pair(wins, losses)
+        val partnerWL = mutableMapOf<String, MutableMap<String, Pair<Int, Int>>>()
+        val oppWL = mutableMapOf<String, MutableMap<String, Pair<Int, Int>>>()
+        players.forEach {
+            partnerWL[it.id] = mutableMapOf()
+            oppWL[it.id] = mutableMapOf()
+        }
+
+        rounds.sortedBy { it.roundNumber }.forEach { r ->
+            r.breakerId?.let { bid ->
+                if (bid in breaks) breaks[bid] = (breaks[bid] ?: 0) + 1
+            }
+            val wt = r.winnerTeam ?: return@forEach
+            val winningTeam = when (wt) {
+                0 -> r.teamA
+                1 -> r.teamB
+                2 -> r.teamC
+                else -> emptyList()
+            }
+            val idleSet = r.allIdlePlayerIds.toSet()
+            val teams = listOf(r.teamA, r.teamB, r.teamC).filter { it.isNotEmpty() }
+            val active = (r.teamA + r.teamB + r.teamC).distinct().filter { it !in idleSet }
+
+            active.forEach { pid ->
+                val won = pid in winningTeam
+                if (won) {
+                    totalWins[pid] = (totalWins[pid] ?: 0) + 1
+                    val s = (curStreak[pid] ?: 0).let { if (it >= 0) it + 1 else 1 }
+                    curStreak[pid] = s
+                    if (s > (bestWinStreak[pid] ?: 0)) bestWinStreak[pid] = s
+                } else {
+                    totalLosses[pid] = (totalLosses[pid] ?: 0) + 1
+                    val s = (curStreak[pid] ?: 0).let { if (it <= 0) it - 1 else -1 }
+                    curStreak[pid] = s
+                }
+            }
+
+            // Teammates & opponents
+            teams.forEach { team ->
+                val cleanTeam = team.filter { it !in idleSet }
+                val teamWon = cleanTeam.any { it in winningTeam }
+                val opponents = active.filter { it !in cleanTeam }
+                for (p in cleanTeam) {
+                    for (mate in cleanTeam) {
+                        if (mate == p) continue
+                        val cur = partnerWL[p]?.get(mate) ?: (0 to 0)
+                        partnerWL[p]?.put(mate, if (teamWon) (cur.first + 1) to cur.second else cur.first to (cur.second + 1))
+                    }
+                    for (opp in opponents) {
+                        val cur = oppWL[p]?.get(opp) ?: (0 to 0)
+                        oppWL[p]?.put(opp, if (teamWon) (cur.first + 1) to cur.second else cur.first to (cur.second + 1))
+                    }
+                }
+            }
+        }
+
+        return players.associate { p ->
+            val pid = p.id
+            val w = totalWins[pid] ?: 0
+            val l = totalLosses[pid] ?: 0
+            val pct = if (w + l > 0) (w * 100.0) / (w + l) else 0.0
+
+            val partners = partnerWL[pid].orEmpty().map { (otherId, wl) ->
+                val opct = if (wl.first + wl.second > 0) (wl.first * 100.0) / (wl.first + wl.second) else 0.0
+                PairStat(otherId, nameById[otherId] ?: "?", wl.first, wl.second, opct)
+            }.sortedWith(compareByDescending<PairStat> { it.winPct }.thenByDescending { it.wins }.thenBy { it.otherPlayerName })
+
+            val opponents = oppWL[pid].orEmpty().map { (otherId, wl) ->
+                val opct = if (wl.first + wl.second > 0) (wl.first * 100.0) / (wl.first + wl.second) else 0.0
+                PairStat(otherId, nameById[otherId] ?: "?", wl.first, wl.second, opct)
+            }.sortedWith(compareBy<PairStat> { it.winPct }.thenByDescending { it.losses }.thenBy { it.otherPlayerName })
+
+            val bestPartner = partners.firstOrNull { it.played > 0 }
+            val nemesis = opponents.firstOrNull { it.losses > 0 }
+
+            pid to PlayerChemistry(
+                playerId = pid,
+                playerName = p.name,
+                totalWins = w,
+                totalLosses = l,
+                winPct = pct,
+                breaksCount = breaks[pid] ?: 0,
+                currentStreak = curStreak[pid] ?: 0,
+                bestStreak = bestWinStreak[pid] ?: 0,
+                bestPartner = bestPartner,
+                nemesis = nemesis,
+                partnerBreakdown = partners,
+                opponentBreakdown = opponents
+            )
+        }
+    }
+
+    /**
+     * Dynamically aggregates All-Time player stats across ALL tournaments saved in History
+     * (matched by trimmed lowercase name, zero schema changes).
+     */
+    fun aggregateAllTimeFromHistory(history: List<TournamentSnapshot>): List<AggregatedHistoryRow> {
+        val awardsByPlayer = computeEarnedAwards(history)
+        val displayNames = mutableMapOf<String, String>()
+        val winsMap = mutableMapOf<String, Int>()
+        val lossesMap = mutableMapOf<String, Int>()
+        val tourneyCount = mutableMapOf<String, Int>()
+        val curStreak = mutableMapOf<String, Int>()
+        val bestStreak = mutableMapOf<String, Int>()
+
+        // Walk chronologically (oldest -> newest) for accurate win streak tracking
+        val chrono = history.filter { !it.isArchivedEarly }.sortedBy { it.dateMillis }
+        chrono.forEach { snap ->
+            val nameById = snap.players.associate { it.id to it.name }
+            snap.players.forEach { p ->
+                val key = p.name.trim().lowercase(Locale.getDefault())
+                if (key.isEmpty()) return@forEach
+                displayNames[key] = p.name.trim()
+                tourneyCount[key] = (tourneyCount[key] ?: 0) + 1
+            }
+
+            // League rounds
+            snap.rounds.sortedBy { it.roundNumber }.forEach { r ->
+                val wt = r.winnerTeam ?: return@forEach
+                val winningTeam = when (wt) {
+                    0 -> r.teamA
+                    1 -> r.teamB
+                    2 -> r.teamC
+                    else -> emptyList()
+                }
+                val idleSet = r.allIdlePlayerIds.toSet()
+                val active = (r.teamA + r.teamB + r.teamC).distinct().filter { it !in idleSet }
+                active.forEach { pid ->
+                    val name = nameById[pid] ?: return@forEach
+                    val key = name.trim().lowercase(Locale.getDefault())
+                    val won = pid in winningTeam
+                    if (won) {
+                        winsMap[key] = (winsMap[key] ?: 0) + 1
+                        val s = (curStreak[key] ?: 0).let { if (it >= 0) it + 1 else 1 }
+                        curStreak[key] = s
+                        if (s > (bestStreak[key] ?: 0)) bestStreak[key] = s
+                    } else {
+                        lossesMap[key] = (lossesMap[key] ?: 0) + 1
+                        val s = (curStreak[key] ?: 0).let { if (it <= 0) it - 1 else -1 }
+                        curStreak[key] = s
+                    }
+                }
+            }
+
+            // Tiebreakers
+            snap.tiebreakerMatches.forEach { tb ->
+                val wId = tb.winnerId ?: return@forEach
+                val lId = tb.loserId ?: return@forEach
+                val wKey = (nameById[wId] ?: return@forEach).trim().lowercase(Locale.getDefault())
+                val lKey = (nameById[lId] ?: return@forEach).trim().lowercase(Locale.getDefault())
+                winsMap[wKey] = (winsMap[wKey] ?: 0) + 1
+                lossesMap[lKey] = (lossesMap[lKey] ?: 0) + 1
+                val ws = (curStreak[wKey] ?: 0).let { if (it >= 0) it + 1 else 1 }
+                curStreak[wKey] = ws
+                if (ws > (bestStreak[wKey] ?: 0)) bestStreak[wKey] = ws
+                val ls = (curStreak[lKey] ?: 0).let { if (it <= 0) it - 1 else -1 }
+                curStreak[lKey] = ls
+            }
+
+            // Playoffs
+            snap.playoffs?.let { b ->
+                listOf(b.qualifier1, b.eliminator, b.qualifier2, b.grandFinal).forEach { m ->
+                    val wId = m.winnerId ?: return@forEach
+                    val lId = m.loserId ?: return@forEach
+                    val wKey = (nameById[wId] ?: return@forEach).trim().lowercase(Locale.getDefault())
+                    val lKey = (nameById[lId] ?: return@forEach).trim().lowercase(Locale.getDefault())
+                    winsMap[wKey] = (winsMap[wKey] ?: 0) + 1
+                    lossesMap[lKey] = (lossesMap[lKey] ?: 0) + 1
+                    val ws = (curStreak[wKey] ?: 0).let { if (it >= 0) it + 1 else 1 }
+                    curStreak[wKey] = ws
+                    if (ws > (bestStreak[wKey] ?: 0)) bestStreak[wKey] = ws
+                    val ls = (curStreak[lKey] ?: 0).let { if (it <= 0) it - 1 else -1 }
+                    curStreak[lKey] = ls
+                }
+            }
+        }
+
+        return displayNames.keys.map { key ->
+            val w = winsMap[key] ?: 0
+            val l = lossesMap[key] ?: 0
+            val pct = if (w + l > 0) (w * 100.0) / (w + l) else 0.0
+            AggregatedHistoryRow(
+                playerName = displayNames[key] ?: key,
+                normalizedKey = key,
+                wins = w,
+                losses = l,
+                winPct = pct,
+                tournamentsPlayed = tourneyCount[key] ?: 0,
+                currentStreak = curStreak[key] ?: 0,
+                bestStreak = bestStreak[key] ?: 0,
+                awards = awardsByPlayer[key] ?: EarnedAwards()
+            )
+        }.sortedWith(
+            compareByDescending<AggregatedHistoryRow> { it.awards.goldCount }
+                .thenByDescending { it.awards.silverCount }
+                .thenByDescending { it.awards.bronzeCount }
+                .thenByDescending { it.winPct }
+                .thenByDescending { it.wins }
+                .thenBy { it.playerName.lowercase(Locale.getDefault()) }
+        )
+    }
 }

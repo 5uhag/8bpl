@@ -29,6 +29,7 @@ import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.Leaderboard
+import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -37,6 +38,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -45,57 +47,111 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.suhag.poolleague.data.AggregatedHistoryRow
 import com.suhag.poolleague.data.AllTimePlayer
 import com.suhag.poolleague.data.EarnedAwards
+import com.suhag.poolleague.data.PlayerChemistry
+import com.suhag.poolleague.data.StandingRow
+import com.suhag.poolleague.data.TournamentState
 import com.suhag.poolleague.ui.components.EarnedAwardsRow
 import com.suhag.poolleague.ui.components.FeltCard
+import com.suhag.poolleague.ui.components.PoolBallAvatar
 import com.suhag.poolleague.ui.components.RankCircle
+import com.suhag.poolleague.ui.components.RankRewardBadge
 import com.suhag.poolleague.ui.components.SectionHeader
-import com.suhag.poolleague.ui.components.StatusBadge
+import com.suhag.poolleague.ui.components.StreakBadge
 import com.suhag.poolleague.ui.components.SubtleDivider
 import com.suhag.poolleague.ui.components.formatRupees
 import com.suhag.poolleague.ui.components.formatWinPct
 import com.suhag.poolleague.ui.components.poolTextFieldColors
 import com.suhag.poolleague.ui.theme.PoolTheme
 import com.suhag.poolleague.ui.theme.tabular
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 @Composable
 fun LeaderboardScreen(
+    activeTournament: TournamentState?,
+    standings: List<StandingRow>,
+    streaksByPlayerId: Map<String, Int>,
+    chemistryByPlayerId: Map<String, PlayerChemistry>,
     leaderboard: List<AllTimePlayer>,
     earnedAwardsByPlayer: Map<String, EarnedAwards>,
+    allTimeHistoryRows: List<AggregatedHistoryRow>,
+    onOpenPlayerChemistry: (PlayerChemistry) -> Unit,
+    onShareStandings: (isThisNight: Boolean) -> Unit,
     onAddPlayer: (String) -> Unit,
     onUpdatePlayer: (AllTimePlayer) -> Unit,
     onDeletePlayer: (String) -> Unit
 ) {
     val c = PoolTheme.colors
     val primaryAccent = c.accent
+    val haptic = LocalHapticFeedback.current
     val scope = rememberCoroutineScope()
 
+    var showThisNight by remember(activeTournament != null) {
+        mutableStateOf(activeTournament != null && standings.isNotEmpty())
+    }
     var editingId by remember { mutableStateOf<String?>(null) }
     var showAddDialog by remember { mutableStateOf(false) }
     var deleteCandidate by remember { mutableStateOf<AllTimePlayer?>(null) }
 
     val totalPrizePool = remember(leaderboard) { leaderboard.sumOf { it.winnings } }
-    val totalTrophies = remember(leaderboard) { leaderboard.sumOf { it.trophies } }
+    val totalTrophies = remember(earnedAwardsByPlayer) { earnedAwardsByPlayer.values.sumOf { it.goldCount } }
+    val historyByKey = remember(allTimeHistoryRows) { allTimeHistoryRows.associateBy { it.normalizedKey } }
+    val ballById = remember(activeTournament?.players) {
+        activeTournament?.players?.mapIndexed { idx, p -> p.id to (idx + 1) }?.toMap().orEmpty()
+    }
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 32.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        // Summary KPI bar
+        // Segmented toggle: This Night | All-Time
+        item(key = "mode_toggle") {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(c.card)
+                    .padding(4.dp),
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                ModeSegmentButton(
+                    label = "THIS NIGHT",
+                    selected = showThisNight,
+                    onClick = {
+                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        showThisNight = true
+                    },
+                    modifier = Modifier.weight(1f)
+                )
+                ModeSegmentButton(
+                    label = "ALL-TIME",
+                    selected = !showThisNight,
+                    onClick = {
+                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        showThisNight = false
+                    },
+                    modifier = Modifier.weight(1f)
+                )
+            }
+        }
+
+        // Summary KPI bar with Share Standings action
         item(key = "kpi") {
             FeltCard(borderColor = c.cardBorderStrong) {
                 Row(
@@ -103,115 +159,233 @@ fun LeaderboardScreen(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Column {
-                        Text("ALL-TIME STANDINGS", style = MaterialTheme.typography.labelSmall, color = primaryAccent)
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = if (showThisNight) "CURRENT LEAGUE" else "ALL-TIME STANDINGS",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = primaryAccent
+                        )
                         Spacer(Modifier.height(2.dp))
                         Text(
-                            "${leaderboard.size} Players",
+                            text = if (showThisNight) {
+                                activeTournament?.title?.ifBlank { "${standings.size} Players" } ?: "No Active League"
+                            } else {
+                                "${leaderboard.size} Players"
+                            },
                             style = MaterialTheme.typography.headlineSmall.tabular(),
-                            color = c.textPrimary
+                            color = c.textPrimary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
-                    Row(horizontalArrangement = Arrangement.spacedBy(18.dp)) {
-                        Column(horizontalAlignment = Alignment.End) {
-                            Text("TROPHIES", style = MaterialTheme.typography.labelSmall, color = c.textMuted)
-                            Text(
-                                text = "$totalTrophies",
-                                style = MaterialTheme.typography.titleMedium.tabular(),
-                                color = c.gold
-                            )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        if (!showThisNight) {
+                            Column(horizontalAlignment = Alignment.End) {
+                                Text("CUPS", style = MaterialTheme.typography.labelSmall, color = c.textMuted)
+                                Text("$totalTrophies", style = MaterialTheme.typography.titleMedium.tabular(), color = c.gold)
+                            }
+                            Column(horizontalAlignment = Alignment.End) {
+                                Text("WINNINGS", style = MaterialTheme.typography.labelSmall, color = c.textMuted)
+                                Text(formatRupees(totalPrizePool), style = MaterialTheme.typography.titleMedium.tabular(), color = c.win)
+                            }
                         }
-                        Column(horizontalAlignment = Alignment.End) {
-                            Text("WINNINGS", style = MaterialTheme.typography.labelSmall, color = c.textMuted)
-                            Text(
-                                text = formatRupees(totalPrizePool),
-                                style = MaterialTheme.typography.titleMedium.tabular(),
-                                color = c.win
-                            )
+                        Surface(
+                            shape = RoundedCornerShape(9.dp),
+                            color = c.cardRaised,
+                            border = BorderStroke(1.dp, c.cardBorderStrong),
+                            onClick = {
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                onShareStandings(showThisNight)
+                            }
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 9.dp, vertical = 7.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                Icon(Icons.Outlined.Share, contentDescription = "Share Standings", tint = c.gold, modifier = Modifier.size(15.dp))
+                                Text("SHARE", style = MaterialTheme.typography.labelSmall, color = c.textPrimary)
+                            }
                         }
                     }
                 }
             }
         }
 
-        item(key = "header") {
-            SectionHeader(
-                title = "League Hall of Fame",
-                trailing = {
-                    TextButton(
-                        onClick = { showAddDialog = true },
-                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)
-                    ) {
-                        Icon(Icons.Outlined.Add, contentDescription = null, tint = primaryAccent, modifier = Modifier.size(16.dp))
-                        Spacer(Modifier.width(4.dp))
-                        Text("ADD PLAYER", style = MaterialTheme.typography.labelSmall, color = primaryAccent)
+        if (showThisNight) {
+            if (activeTournament == null || standings.isEmpty()) {
+                item(key = "no_night") {
+                    FeltCard(containerColor = c.card) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = 24.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Icon(Icons.Outlined.Leaderboard, contentDescription = null, tint = c.textMuted, modifier = Modifier.size(38.dp))
+                            Text("No Active League Tonight", style = MaterialTheme.typography.titleMedium, color = c.textPrimary)
+                            Text(
+                                "Start a tournament on the Play tab to view live chemistry, breaks, streaks, and H2H breakdowns.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = c.textSecondary,
+                                textAlign = TextAlign.Center
+                            )
+                        }
                     }
                 }
-            )
-        }
-
-        if (leaderboard.isEmpty()) {
-            item(key = "empty") {
-                FeltCard(containerColor = c.card) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(vertical = 24.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
+            } else {
+                item(key = "night_header") {
+                    SectionHeader(
+                        title = "Tap any player for chemistry & H2H"
+                    )
+                }
+                itemsIndexed(items = standings, key = { _, row -> "night_${row.playerId}" }) { idx, row ->
+                    val chem = chemistryByPlayerId[row.playerId]
+                    val streak = streaksByPlayerId[row.playerId] ?: 0
+                    val ballNum = ballById[row.playerId] ?: (idx + 1)
+                    FeltCard(
+                        containerColor = if (idx == 0) c.cardRaised else c.card,
+                        borderColor = if (idx == 0) c.goldBorder else c.cardBorder,
+                        onClick = { chem?.let(onOpenPlayerChemistry) }
                     ) {
-                        Icon(
-                            Icons.Outlined.Leaderboard,
-                            contentDescription = null,
-                            tint = c.textMuted,
-                            modifier = Modifier.size(42.dp)
-                        )
-                        Text("Leaderboard is Empty", style = MaterialTheme.typography.titleMedium, color = c.textPrimary)
-                        Text(
-                            "Finish a tournament and award the trophy, or add players manually to track winnings, points, and trophies.",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = c.textSecondary,
-                            textAlign = TextAlign.Center
-                        )
-                        Spacer(Modifier.height(4.dp))
-                        Button(
-                            onClick = { showAddDialog = true },
-                            colors = ButtonDefaults.buttonColors(containerColor = primaryAccent, contentColor = c.onAccent),
-                            shape = RoundedCornerShape(10.dp)
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
-                            Text("ADD FIRST PLAYER", fontWeight = FontWeight.Black)
+                            RankCircle(rank = row.rank, podiumMetallic = true, sizeDp = 28)
+                            PoolBallAvatar(ballNumber = ballNum, sizeDp = 24)
+                            Column(modifier = Modifier.weight(1f)) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    Text(
+                                        text = row.playerName,
+                                        style = MaterialTheme.typography.titleMedium,
+                                        color = c.textPrimary,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.weight(1f, fill = false)
+                                    )
+                                    RankRewardBadge(rank = row.rank, totalPlayers = standings.size, sizeDp = 17)
+                                    StreakBadge(streak)
+                                }
+                                Text(
+                                    text = "${row.wins}W–${row.losses}L • ${formatWinPct(row.winPct)} • ${chem?.breaksCount ?: 0} break(s)",
+                                    style = MaterialTheme.typography.bodySmall.tabular(),
+                                    color = c.textSecondary
+                                )
+                            }
+                            Column(horizontalAlignment = Alignment.End) {
+                                Text(
+                                    text = "${row.points}",
+                                    style = MaterialTheme.typography.headlineSmall.tabular(),
+                                    color = c.gold
+                                )
+                                Text("PTS", style = MaterialTheme.typography.labelSmall, color = c.textMuted)
+                            }
                         }
                     }
                 }
             }
         } else {
-            itemsIndexed(
-                items = leaderboard,
-                key = { _, p -> p.id }
-            ) { idx, player ->
-                val isEditing = editingId == player.id
-                if (isEditing) {
-                    InlinePlayerEditorCard(
-                        rank = idx + 1,
-                        player = player,
-                        onSave = { updated ->
-                            onUpdatePlayer(updated)
-                            editingId = null
-                        },
-                        onCancel = { editingId = null },
-                        onDelete = {
-                            editingId = null
-                            deleteCandidate = player
+            item(key = "header") {
+                SectionHeader(
+                    title = "League Hall of Fame",
+                    trailing = {
+                        TextButton(
+                            onClick = { showAddDialog = true },
+                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)
+                        ) {
+                            Icon(Icons.Outlined.Add, contentDescription = null, tint = primaryAccent, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(4.dp))
+                            Text("ADD PLAYER", style = MaterialTheme.typography.labelSmall, color = primaryAccent)
                         }
-                    )
-                } else {
-                    val awards = earnedAwardsByPlayer[player.name.trim().lowercase()] ?: EarnedAwards()
-                    LeaderboardPlayerCard(
-                        rank = idx + 1,
-                        awards = awards,
-                        player = player,
-                        onEdit = { editingId = player.id }
-                    )
+                    }
+                )
+            }
+
+            if (leaderboard.isEmpty()) {
+                item(key = "empty") {
+                    FeltCard(containerColor = c.card) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = 24.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Icon(
+                                Icons.Outlined.Leaderboard,
+                                contentDescription = null,
+                                tint = c.textMuted,
+                                modifier = Modifier.size(42.dp)
+                            )
+                            Text("Leaderboard is Empty", style = MaterialTheme.typography.titleMedium, color = c.textPrimary)
+                            Text(
+                                "Finish a tournament and award the trophy, or add players manually to track winnings, points, and trophies.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = c.textSecondary,
+                                textAlign = TextAlign.Center
+                            )
+                            Spacer(Modifier.height(4.dp))
+                            Button(
+                                onClick = { showAddDialog = true },
+                                colors = ButtonDefaults.buttonColors(containerColor = primaryAccent, contentColor = c.onAccent),
+                                shape = RoundedCornerShape(10.dp)
+                            ) {
+                                Text("ADD FIRST PLAYER", fontWeight = FontWeight.Black)
+                            }
+                        }
+                    }
+                }
+            } else {
+                itemsIndexed(
+                    items = leaderboard,
+                    key = { _, p -> p.id }
+                ) { idx, player ->
+                    val isEditing = editingId == player.id
+                    if (isEditing) {
+                        InlinePlayerEditorCard(
+                            rank = idx + 1,
+                            player = player,
+                            onSave = { updated ->
+                                onUpdatePlayer(updated)
+                                editingId = null
+                            },
+                            onCancel = { editingId = null },
+                            onDelete = {
+                                editingId = null
+                                deleteCandidate = player
+                            }
+                        )
+                    } else {
+                        val key = player.name.trim().lowercase()
+                        val awards = earnedAwardsByPlayer[key] ?: EarnedAwards()
+                        val histRow = historyByKey[key]
+                        val matchingChem = chemistryByPlayerId.values.firstOrNull {
+                            it.playerName.trim().equals(player.name.trim(), ignoreCase = true)
+                        }
+                        LeaderboardPlayerCard(
+                            rank = idx + 1,
+                            awards = awards,
+                            histRow = histRow,
+                            player = player,
+                            onTapRow = {
+                                if (matchingChem != null) {
+                                    onOpenPlayerChemistry(matchingChem)
+                                } else {
+                                    editingId = player.id
+                                }
+                            },
+                            onEdit = { editingId = player.id }
+                        )
+                    }
                 }
             }
         }
@@ -283,10 +457,36 @@ fun LeaderboardScreen(
 }
 
 @Composable
+private fun ModeSegmentButton(
+    label: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val c = PoolTheme.colors
+    Surface(
+        modifier = modifier,
+        shape = RoundedCornerShape(9.dp),
+        color = if (selected) c.accent else Color.Transparent,
+        onClick = onClick
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Black),
+            color = if (selected) c.onAccent else c.textSecondary,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.padding(vertical = 9.dp)
+        )
+    }
+}
+
+@Composable
 private fun LeaderboardPlayerCard(
     rank: Int,
     awards: EarnedAwards,
+    histRow: AggregatedHistoryRow?,
     player: AllTimePlayer,
+    onTapRow: () -> Unit,
     onEdit: () -> Unit
 ) {
     val c = PoolTheme.colors
@@ -308,7 +508,7 @@ private fun LeaderboardPlayerCard(
         containerColor = if (rank == 1) c.cardRaised else c.card,
         borderColor = borderColor,
         borderWidth = if (rank == 1) 1.4.dp else 1.dp,
-        onClick = onEdit
+        onClick = onTapRow
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -319,7 +519,7 @@ private fun LeaderboardPlayerCard(
             Column(modifier = Modifier.weight(1f)) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     Text(
                         text = player.name,
@@ -329,16 +529,26 @@ private fun LeaderboardPlayerCard(
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f, fill = false)
                     )
-                    EarnedAwardsRow(
-                        awards = awards,
-                        iconSizeDp = 19
-                    )
+                    EarnedAwardsRow(awards = awards, iconSizeDp = 19)
+                    histRow?.let { StreakBadge(it.currentStreak) }
                 }
                 Text(
-                    text = "Winnings: ${formatRupees(player.winnings)}",
+                    text = buildString {
+                        append("Winnings: ${formatRupees(player.winnings)}")
+                        histRow?.let {
+                            if (it.tournamentsPlayed > 0) {
+                                append(" • ${it.tournamentsPlayed} night(s)")
+                            }
+                            if (it.bestStreak >= 2) {
+                                append(" • Best ${it.bestStreak}W")
+                            }
+                        }
+                    },
                     style = MaterialTheme.typography.bodySmall.tabular(),
                     color = c.win,
-                    fontWeight = FontWeight.SemiBold
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
             }
             IconButton(onClick = onEdit, modifier = Modifier.size(30.dp)) {
@@ -371,7 +581,6 @@ private fun LeaderboardPlayerCard(
         }
 
         Spacer(Modifier.height(9.dp))
-        // Compact Win % progress bar
         Box(
             modifier = Modifier
                 .fillMaxWidth()
@@ -419,7 +628,6 @@ private fun InlinePlayerEditorCard(
 ) {
     val c = PoolTheme.colors
     val primaryAccent = c.accent
-    val scope = rememberCoroutineScope()
 
     var name by remember(player.id) { mutableStateOf(player.name) }
     var winnings by remember(player.id) {

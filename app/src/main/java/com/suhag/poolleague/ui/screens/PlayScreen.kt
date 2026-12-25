@@ -16,18 +16,21 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.runtime.rememberCoroutineScope
 import kotlinx.coroutines.launch
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.MenuBook
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Archive
 import androidx.compose.material.icons.outlined.Close
@@ -74,6 +77,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import com.suhag.poolleague.R
 import com.suhag.poolleague.data.Player
+import com.suhag.poolleague.data.QUICK_MATCH_TAGS
 import com.suhag.poolleague.data.RoundMatch
 import com.suhag.poolleague.data.SetupDraft
 import com.suhag.poolleague.data.StandingRow
@@ -85,6 +89,7 @@ import com.suhag.poolleague.ui.components.RankCircle
 import com.suhag.poolleague.ui.components.RankRewardBadge
 import com.suhag.poolleague.ui.components.SectionHeader
 import com.suhag.poolleague.ui.components.StatusBadge
+import com.suhag.poolleague.ui.components.StreakBadge
 import com.suhag.poolleague.ui.components.SubtleDivider
 import com.suhag.poolleague.ui.components.TiebreakerSectionCard
 import com.suhag.poolleague.ui.components.formatWinPct
@@ -97,6 +102,7 @@ fun PlayScreen(
     draft: SetupDraft,
     activeTournament: TournamentState?,
     standings: List<StandingRow>,
+    streaksByPlayerId: Map<String, Int>,
     onSelectPlayerCount: (Int) -> Unit,
     onUpdateDraftName: (Int, String) -> Unit,
     onAddDraftPlayer: () -> Unit,
@@ -105,6 +111,7 @@ fun PlayScreen(
     onUpdateDraftPrize: (String) -> Unit,
     onStartTournament: () -> Unit,
     onRecordWinner: (String, Int?) -> Unit,
+    onToggleRoundTag: (String, String) -> Unit,
     onUpdateRound: (RoundMatch) -> Unit,
     onAddExtraRound: () -> Unit,
     onSetActiveRoundCount: (Int) -> Unit,
@@ -114,6 +121,7 @@ fun PlayScreen(
     onUpdateTitle: (String) -> Unit,
     onRecordTiebreaker: (String, String, String, String) -> Unit,
     onClearTiebreaker: (String, String) -> Unit,
+    onOpenRules: () -> Unit,
     onGoToBracket: () -> Unit,
     onStartPlayoffs: () -> Unit,
     onArchiveTournament: (Boolean) -> Unit,
@@ -128,13 +136,16 @@ fun PlayScreen(
             onRemoveDraftPlayer = onRemoveDraftPlayer,
             onUpdateDraftRounds = onUpdateDraftRounds,
             onUpdateDraftPrize = onUpdateDraftPrize,
+            onOpenRules = onOpenRules,
             onStartTournament = onStartTournament
         )
     } else {
         ActiveTournamentView(
             tournament = activeTournament,
             standings = standings,
+            streaksByPlayerId = streaksByPlayerId,
             onRecordWinner = onRecordWinner,
+            onToggleRoundTag = onToggleRoundTag,
             onUpdateRound = onUpdateRound,
             onAddExtraRound = onAddExtraRound,
             onSetActiveRoundCount = onSetActiveRoundCount,
@@ -144,6 +155,7 @@ fun PlayScreen(
             onUpdateTitle = onUpdateTitle,
             onRecordTiebreaker = onRecordTiebreaker,
             onClearTiebreaker = onClearTiebreaker,
+            onOpenRules = onOpenRules,
             onGoToBracket = onGoToBracket,
             onStartPlayoffs = onStartPlayoffs,
             onArchiveTournament = onArchiveTournament,
@@ -161,6 +173,7 @@ private fun SetupView(
     onRemoveDraftPlayer: (Int) -> Unit,
     onUpdateDraftRounds: (Int) -> Unit,
     onUpdateDraftPrize: (String) -> Unit,
+    onOpenRules: () -> Unit,
     onStartTournament: () -> Unit
 ) {
     val c = PoolTheme.colors
@@ -203,6 +216,14 @@ private fun SetupView(
                             text = "Shuffled pairs • Win = 1 pt • Top 4 Playoffs",
                             style = MaterialTheme.typography.bodySmall,
                             color = c.textSecondary
+                        )
+                    }
+                    IconButton(onClick = onOpenRules, modifier = Modifier.size(34.dp)) {
+                        Icon(
+                            Icons.AutoMirrored.Outlined.MenuBook,
+                            contentDescription = "House Rules",
+                            tint = primaryAccent,
+                            modifier = Modifier.size(20.dp)
                         )
                     }
                 }
@@ -525,7 +546,9 @@ private fun StepperButton(
 private fun ActiveTournamentView(
     tournament: TournamentState,
     standings: List<StandingRow>,
+    streaksByPlayerId: Map<String, Int>,
     onRecordWinner: (String, Int?) -> Unit,
+    onToggleRoundTag: (String, String) -> Unit,
     onUpdateRound: (RoundMatch) -> Unit,
     onAddExtraRound: () -> Unit,
     onSetActiveRoundCount: (Int) -> Unit,
@@ -535,6 +558,7 @@ private fun ActiveTournamentView(
     onUpdateTitle: (String) -> Unit,
     onRecordTiebreaker: (String, String, String, String) -> Unit,
     onClearTiebreaker: (String, String) -> Unit,
+    onOpenRules: () -> Unit,
     onGoToBracket: () -> Unit,
     onStartPlayoffs: () -> Unit,
     onArchiveTournament: (Boolean) -> Unit,
@@ -617,16 +641,29 @@ private fun ActiveTournamentView(
                             color = c.textSecondary
                         )
                     }
-                    IconButton(
-                        onClick = { showFinishMenu = true },
-                        modifier = Modifier.size(34.dp)
-                    ) {
-                        Icon(
-                            Icons.Outlined.Archive,
-                            contentDescription = "Archive or new tournament",
-                            tint = primaryAccent,
-                            modifier = Modifier.size(20.dp)
-                        )
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        IconButton(
+                            onClick = onOpenRules,
+                            modifier = Modifier.size(34.dp)
+                        ) {
+                            Icon(
+                                Icons.AutoMirrored.Outlined.MenuBook,
+                                contentDescription = "Rules",
+                                tint = c.textSecondary,
+                                modifier = Modifier.size(19.dp)
+                            )
+                        }
+                        IconButton(
+                            onClick = { showFinishMenu = true },
+                            modifier = Modifier.size(34.dp)
+                        ) {
+                            Icon(
+                                Icons.Outlined.Archive,
+                                contentDescription = "Archive or new tournament",
+                                tint = primaryAccent,
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
                     }
                 }
                 Spacer(Modifier.height(10.dp))
@@ -752,6 +789,7 @@ private fun ActiveTournamentView(
                                 totalPlayers = standings.size,
                                 sizeDp = 16
                             )
+                            StreakBadge(streaksByPlayerId[row.playerId] ?: 0)
                         }
                         Text(
                             text = "${row.points}",
@@ -928,6 +966,10 @@ private fun ActiveTournamentView(
                     haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                     onRecordWinner(round.id, teamIdx)
                 },
+                onToggleTag = { tag ->
+                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    onToggleRoundTag(round.id, tag)
+                },
                 onEditClick = { editingRound = round }
             )
         }
@@ -1101,8 +1143,10 @@ private fun RoundCard(
     playersById: Map<String, Player>,
     ballNumberById: Map<String, Int>,
     onSelectWinner: (Int) -> Unit,
+    onToggleTag: (String) -> Unit,
     onEditClick: () -> Unit
 ) {
+    var showTagPicker by remember(round.id) { mutableStateOf(false) }
     val c = PoolTheme.colors
     fun nameOf(id: String) = playersById[id]?.name ?: "?"
     fun ballOf(id: String) = ballNumberById[id] ?: 8
@@ -1350,6 +1394,56 @@ private fun RoundCard(
                             )
                         }
                     }
+                }
+            }
+        }
+
+        // Compact quick tags row (+ Tag toggle + selected chips)
+        Spacer(Modifier.height(8.dp))
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(5.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Surface(
+                shape = RoundedCornerShape(6.dp),
+                color = if (showTagPicker) c.accentSoft else c.inputBg,
+                border = BorderStroke(1.dp, if (showTagPicker) c.accent else c.cardBorder),
+                onClick = { showTagPicker = !showTagPicker }
+            ) {
+                Text(
+                    text = if (showTagPicker) "− Tag" else "+ Tag",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = if (showTagPicker) c.accent else c.textMuted,
+                    modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp)
+                )
+            }
+            if (showTagPicker) {
+                QUICK_MATCH_TAGS.forEach { tag ->
+                    val active = tag in round.tags
+                    Surface(
+                        shape = RoundedCornerShape(6.dp),
+                        color = if (active) c.goldSoft else c.cardRaised,
+                        border = BorderStroke(1.dp, if (active) c.gold else c.cardBorder),
+                        onClick = { onToggleTag(tag) }
+                    ) {
+                        Text(
+                            text = tag,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = if (active) c.gold else c.textSecondary,
+                            modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp)
+                        )
+                    }
+                }
+            } else {
+                round.tags.forEach { tag ->
+                    StatusBadge(
+                        text = tag,
+                        textColor = c.gold,
+                        bgColor = c.goldSoft
+                    )
                 }
             }
         }

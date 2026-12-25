@@ -29,6 +29,8 @@ import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.EmojiEvents
 import androidx.compose.material.icons.outlined.PlayArrow
 import androidx.compose.material.icons.outlined.Refresh
+import androidx.compose.material.icons.outlined.Replay
+import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material.icons.outlined.WarningAmber
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -88,6 +90,8 @@ fun BracketScreen(
     onStartOrResetPlayoffs: (List<String>?, Boolean) -> Unit,
     onSetPlayoffWinner: (PlayoffStage, String) -> Unit,
     onAwardTrophy: (Double, Double) -> Unit,
+    onStartRematch: () -> Unit,
+    onShareStandings: () -> Unit,
     onArchiveAndStartNew: () -> Unit
 ) {
     val c = PoolTheme.colors
@@ -152,6 +156,8 @@ fun BracketScreen(
             onSetPlayoffWinner = onSetPlayoffWinner,
             onResetWithSeeds = { ids, manual -> onStartOrResetPlayoffs(ids, manual) },
             onAwardTrophy = onAwardTrophy,
+            onStartRematch = onStartRematch,
+            onShareStandings = onShareStandings,
             onArchiveAndStartNew = onArchiveAndStartNew
         )
     }
@@ -399,6 +405,8 @@ private fun ActiveBracketView(
     onSetPlayoffWinner: (PlayoffStage, String) -> Unit,
     onResetWithSeeds: (List<String>, Boolean) -> Unit,
     onAwardTrophy: (Double, Double) -> Unit,
+    onStartRematch: () -> Unit,
+    onShareStandings: () -> Unit,
     onArchiveAndStartNew: () -> Unit
 ) {
     val c = PoolTheme.colors
@@ -605,6 +613,38 @@ private fun ActiveBracketView(
                                     TextButton(onClick = onArchiveAndStartNew) {
                                         Text("NEW LEAGUE", color = primaryAccent, fontWeight = FontWeight.Bold)
                                     }
+                                }
+                            }
+
+                            Spacer(Modifier.height(10.dp))
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                OutlinedButton(
+                                    onClick = onShareStandings,
+                                    modifier = Modifier.weight(1f),
+                                    shape = RoundedCornerShape(10.dp),
+                                    border = BorderStroke(1.dp, c.goldBorder),
+                                    contentPadding = PaddingValues(vertical = 8.dp)
+                                ) {
+                                    Icon(Icons.Outlined.Share, contentDescription = null, tint = c.gold, modifier = Modifier.size(16.dp))
+                                    Spacer(Modifier.width(5.dp))
+                                    Text("SHARE", style = MaterialTheme.typography.labelSmall, color = c.textPrimary)
+                                }
+                                OutlinedButton(
+                                    onClick = {
+                                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                        onStartRematch()
+                                    },
+                                    modifier = Modifier.weight(1f),
+                                    shape = RoundedCornerShape(10.dp),
+                                    border = BorderStroke(1.dp, c.cardBorderStrong),
+                                    contentPadding = PaddingValues(vertical = 8.dp)
+                                ) {
+                                    Icon(Icons.Outlined.Replay, contentDescription = null, tint = primaryAccent, modifier = Modifier.size(16.dp))
+                                    Spacer(Modifier.width(5.dp))
+                                    Text("START REMATCH", style = MaterialTheme.typography.labelSmall, color = primaryAccent)
                                 }
                             }
                         }

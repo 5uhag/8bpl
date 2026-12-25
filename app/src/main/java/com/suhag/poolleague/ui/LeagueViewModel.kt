@@ -3,11 +3,14 @@ package com.suhag.poolleague.ui
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.suhag.poolleague.BuildConfig
+import com.suhag.poolleague.data.AggregatedHistoryRow
 import com.suhag.poolleague.data.AllTimePlayer
 import com.suhag.poolleague.data.AppData
 import com.suhag.poolleague.data.AppTab
 import com.suhag.poolleague.data.EarnedAwards
 import com.suhag.poolleague.data.LeagueStorage
+import com.suhag.poolleague.data.PlayerChemistry
 import com.suhag.poolleague.data.PlayoffBracket
 import com.suhag.poolleague.data.RoundMatch
 import com.suhag.poolleague.data.SetupDraft
@@ -18,6 +21,8 @@ import com.suhag.poolleague.data.ThemeMode
 import com.suhag.poolleague.data.TournamentEngine
 import com.suhag.poolleague.data.TournamentSnapshot
 import com.suhag.poolleague.data.TournamentState
+import com.suhag.poolleague.ui.util.UpdateCheckResult
+import com.suhag.poolleague.ui.util.UpdateChecker
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -38,7 +43,12 @@ data class LeagueUiState(
     val standings: List<StandingRow> = emptyList(),
     val leaderboard: List<AllTimePlayer> = emptyList(),
     val history: List<TournamentSnapshot> = emptyList(),
-    val earnedAwardsByPlayer: Map<String, EarnedAwards> = emptyMap()
+    val earnedAwardsByPlayer: Map<String, EarnedAwards> = emptyMap(),
+    val streaksByPlayerId: Map<String, Int> = emptyMap(),
+    val chemistryByPlayerId: Map<String, PlayerChemistry> = emptyMap(),
+    val allTimeHistoryRows: List<AggregatedHistoryRow> = emptyList(),
+    val availableUpdate: UpdateCheckResult.UpdateAvailable? = null,
+    val isCheckingUpdate: Boolean = false
 )
 
 data class UiMessage(
@@ -132,6 +142,9 @@ class LeagueViewModel(application: Application) : AndroidViewModel(application) 
             },
             awards
         )
+        val streaks = active?.let { TournamentEngine.computeCurrentStreaks(it.players, it.rounds) } ?: emptyMap()
+        val chem = active?.let { TournamentEngine.computePlayerChemistry(it.players, it.rounds) } ?: emptyMap()
+        val allTimeRows = TournamentEngine.aggregateAllTimeFromHistory(normalizedHistory)
         return LeagueUiState(
             selectedTab = AppTab.PLAY,
             themeMode = data.themeMode,
@@ -140,7 +153,10 @@ class LeagueViewModel(application: Application) : AndroidViewModel(application) 
             standings = standings,
             leaderboard = sortedLeaderboard,
             history = normalizedHistory,
-            earnedAwardsByPlayer = awards
+            earnedAwardsByPlayer = awards,
+            streaksByPlayerId = streaks,
+            chemistryByPlayerId = chem,
+            allTimeHistoryRows = allTimeRows
         )
     }
 
@@ -160,21 +176,28 @@ class LeagueViewModel(application: Application) : AndroidViewModel(application) 
 
     private fun updateAndPersist(transform: (LeagueUiState) -> LeagueUiState) {
         _uiState.update { current ->
-            val rawNext = transform(current)
-            val next = if (rawNext.history !== current.history || rawNext.leaderboard !== current.leaderboard) {
-                val awards = TournamentEngine.computeEarnedAwards(rawNext.history)
+            var next = transform(current)
+            if (next.history !== current.history || next.leaderboard !== current.leaderboard) {
+                val awards = TournamentEngine.computeEarnedAwards(next.history)
                 val syncedLeaderboard = TournamentEngine.sortLeaderboard(
-                    rawNext.leaderboard.map { p ->
+                    next.leaderboard.map { p ->
                         p.copy(trophies = awards[p.name.trim().lowercase()]?.goldCount ?: 0)
                     },
                     awards
                 )
-                rawNext.copy(
+                val allTimeRows = TournamentEngine.aggregateAllTimeFromHistory(next.history)
+                next = next.copy(
                     earnedAwardsByPlayer = awards,
-                    leaderboard = syncedLeaderboard
+                    leaderboard = syncedLeaderboard,
+                    allTimeHistoryRows = allTimeRows
                 )
-            } else {
-                rawNext
+            }
+            if (next.activeTournament !== current.activeTournament) {
+                val act = next.activeTournament
+                next = next.copy(
+                    streaksByPlayerId = act?.let { TournamentEngine.computeCurrentStreaks(it.players, it.rounds) } ?: emptyMap(),
+                    chemistryByPlayerId = act?.let { TournamentEngine.computePlayerChemistry(it.players, it.rounds) } ?: emptyMap()
+                )
             }
             persistAsync(next)
             next
@@ -372,6 +395,83 @@ class LeagueViewModel(application: Application) : AndroidViewModel(application) 
             TournamentEngine.ensureBreakers(t.copy(rounds = rounds))
         }
         notify("Round ${updatedRound.roundNumber} updated")
+    }
+
+    fun toggleRoundTag(roundId: String, tag: String) {
+        updateActive { t ->
+            val rounds = t.rounds.map { r ->
+                if (r.id == roundId) {
+                    val updatedTags = if (tag in r.tags) r.tags - tag else r.tags + tag
+                    r.copy(tags = updatedTags)
+                } else {
+                    r
+                }
+            }
+            t.copy(rounds = rounds)
+        }
+    }
+
+    /**
+     * Quick Rematch: clones the exact same players, round count, and prize pool into a brand-new league
+     * with reset scores and freshly shuffled pairs / idle rotation / breakers.
+     */
+    fun startRematch() {
+        val current = _uiState.value.activeTournament ?: return
+        val names = current.players.map { it.name }
+        val roundCount = current.rounds.size
+        val prize = current.prizeAmount
+
+        // Ensure completed tournament snapshot is safely in History before resetting
+        val saveSnapshot = current.playoffs?.isComplete == true && current.archivedHistoryId == null
+        val fresh = TournamentEngine.createTournament(
+            playerNames = names,
+            roundCount = roundCount,
+            prizeAmount = prize
+        )
+        val freshStandings = TournamentEngine.computeStandings(fresh.players, fresh.rounds)
+
+        updateAndPersist { state ->
+            val updatedHistory = if (saveSnapshot) {
+                val snap = TournamentEngine.createSnapshot(current, isArchivedEarly = false)
+                (listOf(snap) + state.history.filterNot { it.id == snap.id }).sortedByDescending { it.dateMillis }
+            } else {
+                state.history
+            }
+            state.copy(
+                history = updatedHistory,
+                activeTournament = fresh,
+                standings = freshStandings,
+                setupDraft = state.setupDraft.copy(playerNames = names, roundCount = roundCount),
+                selectedTab = AppTab.PLAY
+            )
+        }
+        notify("Rematch started with fresh shuffles & breakers!")
+    }
+
+    // ---- In-App Update Checker ----
+
+    fun checkForUpdates() {
+        if (_uiState.value.isCheckingUpdate) return
+        _uiState.update { it.copy(isCheckingUpdate = true) }
+        viewModelScope.launch {
+            val result = UpdateChecker.checkLatestRelease(BuildConfig.VERSION_NAME)
+            _uiState.update { it.copy(isCheckingUpdate = false) }
+            when (result) {
+                is UpdateCheckResult.UpdateAvailable -> {
+                    _uiState.update { it.copy(availableUpdate = result) }
+                }
+                is UpdateCheckResult.UpToDate -> {
+                    notify("8BPL v${result.currentVersion} is up to date")
+                }
+                is UpdateCheckResult.Failed -> {
+                    notify(result.message)
+                }
+            }
+        }
+    }
+
+    fun dismissUpdateDialog() {
+        _uiState.update { it.copy(availableUpdate = null) }
     }
 
     fun addExtraRound() {
