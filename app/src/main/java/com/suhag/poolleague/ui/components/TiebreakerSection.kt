@@ -31,6 +31,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -56,6 +57,7 @@ fun TiebreakerSectionCard(
     ballNumberById: Map<String, Int>,
     overseasByKey: Map<String, Boolean> = emptyMap(),
     isReadOnly: Boolean = false,
+    onLockedTap: (() -> Unit)? = null,
     onPickWinner: (playerAId: String, playerBId: String, winnerId: String, reason: String) -> Unit,
     onClearWinner: (playerAId: String, playerBId: String) -> Unit,
     onSkipManualSeed: (() -> Unit)? = null,
@@ -140,14 +142,21 @@ fun TiebreakerSectionCard(
                             textColor = if (isResolved) c.textSecondary else c.gold,
                             bgColor = if (isResolved) c.cardRaised else c.card
                         )
-                        if (isResolved && !isReadOnly) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
+                        if (isResolved && (!isReadOnly || onLockedTap != null)) {
+                            Row(
+                                modifier = Modifier.alpha(if (isReadOnly) 0.45f else 1f),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
                                 // Swap winner in one tap
                                 val otherWinner = if (tb.winnerId == tb.playerAId) tb.playerBId else tb.playerAId
                                 IconButton(
                                     onClick = {
-                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                        onPickWinner(tb.playerAId, tb.playerBId, otherWinner, tb.reason)
+                                        if (isReadOnly) {
+                                            onLockedTap?.invoke()
+                                        } else {
+                                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                            onPickWinner(tb.playerAId, tb.playerBId, otherWinner, tb.reason)
+                                        }
                                     },
                                     modifier = Modifier.size(40.dp)
                                 ) {
@@ -161,8 +170,12 @@ fun TiebreakerSectionCard(
                                 // Undo / clear tiebreaker
                                 IconButton(
                                     onClick = {
-                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                        onClearWinner(tb.playerAId, tb.playerBId)
+                                        if (isReadOnly) {
+                                            onLockedTap?.invoke()
+                                        } else {
+                                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                            onClearWinner(tb.playerAId, tb.playerBId)
+                                        }
                                     },
                                     modifier = Modifier.size(40.dp)
                                 ) {
@@ -189,10 +202,15 @@ fun TiebreakerSectionCard(
                             ballNumber = ballA,
                             isWinner = tb.winnerId == tb.playerAId,
                             isLoser = isResolved && tb.winnerId != tb.playerAId,
-                            enabled = !isReadOnly,
+                            enabled = !isReadOnly || onLockedTap != null,
+                            muted = isReadOnly,
                             onClick = {
-                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                onPickWinner(tb.playerAId, tb.playerBId, tb.playerAId, tb.reason)
+                                if (isReadOnly) {
+                                    onLockedTap?.invoke()
+                                } else {
+                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    onPickWinner(tb.playerAId, tb.playerBId, tb.playerAId, tb.reason)
+                                }
                             },
                             modifier = Modifier.weight(1f)
                         )
@@ -214,10 +232,15 @@ fun TiebreakerSectionCard(
                             ballNumber = ballB,
                             isWinner = tb.winnerId == tb.playerBId,
                             isLoser = isResolved && tb.winnerId != tb.playerBId,
-                            enabled = !isReadOnly,
+                            enabled = !isReadOnly || onLockedTap != null,
+                            muted = isReadOnly,
                             onClick = {
-                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                onPickWinner(tb.playerAId, tb.playerBId, tb.playerBId, tb.reason)
+                                if (isReadOnly) {
+                                    onLockedTap?.invoke()
+                                } else {
+                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    onPickWinner(tb.playerAId, tb.playerBId, tb.playerBId, tb.reason)
+                                }
                             },
                             modifier = Modifier.weight(1f)
                         )
@@ -235,6 +258,7 @@ private fun TiebreakerPlayerButton(
     isWinner: Boolean,
     isLoser: Boolean,
     enabled: Boolean = true,
+    muted: Boolean = false,
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -259,7 +283,7 @@ private fun TiebreakerPlayerButton(
     )
 
     Surface(
-        modifier = modifier,
+        modifier = modifier.alpha(if (muted) 0.55f else 1f),
         enabled = enabled,
         shape = RoundedCornerShape(8.dp),
         color = bg,

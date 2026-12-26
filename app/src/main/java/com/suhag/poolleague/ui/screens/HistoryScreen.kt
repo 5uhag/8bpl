@@ -63,6 +63,7 @@ import com.suhag.poolleague.data.normalizeMatchTag
 import com.suhag.poolleague.ui.components.FeltCard
 import com.suhag.poolleague.ui.components.RankCircle
 import com.suhag.poolleague.ui.components.RankRewardBadge
+import com.suhag.poolleague.ui.components.SessionExpenseDialog
 import com.suhag.poolleague.ui.components.StatusBadge
 import com.suhag.poolleague.ui.components.SubtleDivider
 import com.suhag.poolleague.ui.components.formatDatePill
@@ -76,6 +77,7 @@ import com.suhag.poolleague.ui.theme.tabular
 fun HistoryScreen(
     history: List<TournamentSnapshot>,
     onUpdateFinalPlacements: (String, List<FinalPlacement>) -> Unit,
+    onUpdateExpense: (String, Int?, String) -> Unit = { _, _, _ -> },
     onDeleteEntry: (String, Boolean) -> Unit
 ) {
     val c = PoolTheme.colors
@@ -151,6 +153,9 @@ fun HistoryScreen(
                     },
                     onSaveFinalPlacements = { reordered ->
                         onUpdateFinalPlacements(snap.id, reordered)
+                    },
+                    onUpdateExpense = { amount, note ->
+                        onUpdateExpense(snap.id, amount, note)
                     },
                     onDelete = { deleteCandidate = snap }
                 )
@@ -242,9 +247,11 @@ internal fun ExpandableHistoryCard(
     isLocked: Boolean = false,
     onToggleExpand: () -> Unit,
     onSaveFinalPlacements: (List<FinalPlacement>) -> Unit,
+    onUpdateExpense: (Int?, String) -> Unit = { _, _ -> },
     onDelete: () -> Unit
 ) {
     val c = PoolTheme.colors
+    var showExpenseEditor by remember(snapshot.id) { mutableStateOf(false) }
     val nameById = remember(snapshot.players) { snapshot.players.associate { it.id to it.name } }
     fun nameOf(id: String?) = id?.let { nameById[it] }?.let { formatPlayerName(it, overseasByKey) } ?: "TBD"
     fun displayOf(raw: String) = formatPlayerName(raw, overseasByKey)
@@ -356,12 +363,25 @@ internal fun ExpandableHistoryCard(
                     )
                 }
             }
-            if (snapshot.prizeAmount > 0.0) {
-                StatusBadge(
-                    text = formatRupees(snapshot.prizeAmount),
-                    textColor = c.win,
-                    bgColor = c.winSoft
-                )
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                snapshot.totalExpense?.takeIf { it > 0 }?.let { spent ->
+                    StatusBadge(
+                        text = "₹$spent",
+                        textColor = c.textPrimary,
+                        bgColor = c.cardRaised,
+                        borderColor = c.cardBorder
+                    )
+                }
+                if (snapshot.prizeAmount > 0.0) {
+                    StatusBadge(
+                        text = formatRupees(snapshot.prizeAmount),
+                        textColor = c.win,
+                        bgColor = c.winSoft
+                    )
+                }
             }
         }
 
@@ -646,6 +666,62 @@ internal fun ExpandableHistoryCard(
                     }
                 }
 
+                // Session Expense sub-section
+                Spacer(Modifier.height(12.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Text("SESSION EXPENSE", style = MaterialTheme.typography.labelSmall, color = c.textSecondary)
+                    if (!isLocked) {
+                        TextButton(
+                            onClick = { showExpenseEditor = true },
+                            contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp)
+                        ) {
+                            Icon(
+                                Icons.Outlined.Edit,
+                                contentDescription = null,
+                                tint = c.accent,
+                                modifier = Modifier.size(13.dp)
+                            )
+                            Spacer(Modifier.width(3.dp))
+                            Text(
+                                text = if ((snapshot.totalExpense ?: 0) > 0) "EDIT" else "ADD",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = c.accent
+                            )
+                        }
+                    }
+                }
+                Spacer(Modifier.height(4.dp))
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(c.inputBg)
+                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = snapshot.totalExpense?.takeIf { it > 0 }?.let { "₹$it spent" } ?: "Not logged",
+                            style = MaterialTheme.typography.bodySmall.tabular().copy(fontWeight = FontWeight.Bold),
+                            color = if ((snapshot.totalExpense ?: 0) > 0) c.gold else c.textMuted
+                        )
+                        if (snapshot.expenseNote.isNotBlank()) {
+                            Text(
+                                text = snapshot.expenseNote,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = c.textSecondary,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+                }
+
                 if (!isLocked) {
                     Spacer(Modifier.height(12.dp))
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
@@ -658,6 +734,20 @@ internal fun ExpandableHistoryCard(
                 }
             }
         }
+    }
+
+    if (showExpenseEditor) {
+        SessionExpenseDialog(
+            tournamentTitle = snapshot.title,
+            initialExpense = snapshot.totalExpense,
+            initialNote = snapshot.expenseNote,
+            isEditing = true,
+            onSave = { amount, note ->
+                onUpdateExpense(amount, note)
+                showExpenseEditor = false
+            },
+            onDismiss = { showExpenseEditor = false }
+        )
     }
 }
 

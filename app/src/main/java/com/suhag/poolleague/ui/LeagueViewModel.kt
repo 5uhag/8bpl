@@ -28,10 +28,13 @@ import com.suhag.poolleague.data.ThemeMode
 import com.suhag.poolleague.data.TournamentEngine
 import com.suhag.poolleague.data.TournamentSnapshot
 import com.suhag.poolleague.data.TournamentState
+import com.suhag.poolleague.data.ViewerPredictions
 import com.suhag.poolleague.data.normalizeMatchTag
 import com.suhag.poolleague.ui.util.UpdateCheckResult
 import com.suhag.poolleague.ui.util.UpdateChecker
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -39,6 +42,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.util.UUID
@@ -61,6 +65,8 @@ data class LeagueUiState(
     val overseasByKey: Map<String, Boolean> = emptyMap(),
     val tamperLock: TamperLockSettings = TamperLockSettings(),
     val hasSeenOnboarding: Boolean = false,
+    val viewerPredictions: Map<String, ViewerPredictions> = emptyMap(),
+    val pendingExpenseSnapshotId: String? = null,
     val availableUpdate: UpdateCheckResult.UpdateAvailable? = null,
     val isCheckingUpdate: Boolean = false
 )
@@ -84,6 +90,7 @@ class LeagueViewModel(application: Application) : AndroidViewModel(application) 
 
     private var lastDeletedHistory: TournamentSnapshot? = null
     private var lastDeletedLeaderboardBackup: List<AllTimePlayer>? = null
+    private var viewerPollJob: Job? = null
 
     private val syncManager = SyncManager(
         scope = viewModelScope,
@@ -97,32 +104,67 @@ class LeagueViewModel(application: Application) : AndroidViewModel(application) 
                 leaderboard = s.leaderboard,
                 history = s.history,
                 manualAchievements = s.manualAchievements,
-                roster = s.roster,
+                roster = s.roster.map { it.copy(careerBgImagePath = null) },
                 hostOnlyEdit = syncState.value.hostOnlyEdit,
                 tamperLock = s.tamperLock,
-                hasSeenOnboarding = s.hasSeenOnboarding
+                hasSeenOnboarding = s.hasSeenOnboarding,
+                viewerPredictions = emptyMap() // Never push viewer-local predictions
             )
         },
-        onDataReconciled = { merged, message ->
+        onDataReconciled = { merged, message, notifyUser ->
             val fixedActive = merged.activeTournament?.let { TournamentEngine.ensureBreakers(it) }
             val standings = fixedActive?.let {
                 TournamentEngine.computeStandings(it.players, it.rounds, it.tiebreakerMatches)
             } ?: emptyList()
             updateAndPersist { state ->
+                val localBgPathByKey = state.roster.associate { it.name.trim().lowercase() to it.careerBgImagePath }
+                val mergedRoster = merged.roster.map { rp ->
+                    val k = rp.name.trim().lowercase()
+                    rp.copy(careerBgImagePath = localBgPathByKey[k])
+                }
                 state.copy(
                     activeTournament = fixedActive,
                     standings = standings,
                     leaderboard = TournamentEngine.sortLeaderboard(merged.leaderboard),
                     history = merged.history.sortedByDescending { it.dateMillis },
                     manualAchievements = merged.manualAchievements,
-                    roster = merged.roster
+                    roster = mergedRoster,
+                    // Strictly preserve device-local state
+                    tamperLock = state.tamperLock,
+                    hasSeenOnboarding = state.hasSeenOnboarding,
+                    viewerPredictions = state.viewerPredictions
                 )
             }
-            notify(message)
+            if (notifyUser) notify(message)
         }
     )
 
     val syncState: StateFlow<SyncUiState> = syncManager.state
+
+    init {
+        // ViewModel-scoped 3.0s auto-poll loop survives switching between PLAY, BRACKET, RANKS, and AWARDS
+        viewModelScope.launch {
+            syncState.collect { st ->
+                if (st.role == com.suhag.poolleague.data.SyncRole.CLIENT && st.hostIp.isNotBlank()) {
+                    if (viewerPollJob == null || viewerPollJob?.isActive != true) {
+                        viewerPollJob = viewModelScope.launch(Dispatchers.IO) {
+                            while (isActive) {
+                                delay(3000L)
+                                val cur = syncState.value
+                                if (cur.role != com.suhag.poolleague.data.SyncRole.CLIENT || cur.hostIp.isBlank()) break
+                                if (cur.hostOnlyEdit && !cur.isSyncing) {
+                                    syncManager.pollHostStateOnce()
+                                }
+                            }
+                        }
+                    }
+                } else {
+                    viewerPollJob?.cancel()
+                    viewerPollJob = null
+                }
+            }
+        }
+    }
 
     fun startHostSync() = syncManager.startHosting()
 
@@ -148,6 +190,8 @@ class LeagueViewModel(application: Application) : AndroidViewModel(application) 
 
     override fun onCleared() {
         super.onCleared()
+        viewerPollJob?.cancel()
+        viewerPollJob = null
         syncManager.stop()
     }
 
@@ -211,7 +255,8 @@ class LeagueViewModel(application: Application) : AndroidViewModel(application) 
             roster = seededRoster,
             overseasByKey = overseasMap,
             tamperLock = data.tamperLock,
-            hasSeenOnboarding = data.hasSeenOnboarding
+            hasSeenOnboarding = data.hasSeenOnboarding,
+            viewerPredictions = data.viewerPredictions
         )
     }
 
@@ -251,7 +296,8 @@ class LeagueViewModel(application: Application) : AndroidViewModel(application) 
             roster = state.roster,
             hostOnlyEdit = syncState.value.hostOnlyEdit,
             tamperLock = state.tamperLock,
-            hasSeenOnboarding = state.hasSeenOnboarding
+            hasSeenOnboarding = state.hasSeenOnboarding,
+            viewerPredictions = state.viewerPredictions
         )
         viewModelScope.launch(Dispatchers.IO) {
             storage.saveBlocking(snapshot)
@@ -467,11 +513,26 @@ class LeagueViewModel(application: Application) : AndroidViewModel(application) 
         notify("Tournament started (${names.size} players, ${tournament.rounds.size} rounds)")
     }
 
+    fun notifyPlayLocked() {
+        notify(
+            if (syncState.value.isReadOnlyViewer) "Read-only viewer mode — host controls scoring"
+            else "Play screen is locked — long-press the bottom PLAY tab to unlock"
+        )
+    }
+
+    private fun isPlayEditBlocked(showMessage: Boolean = true): Boolean {
+        val blocked = syncState.value.isReadOnlyViewer || _uiState.value.tamperLock.playLocked
+        if (blocked && showMessage) notifyPlayLocked()
+        return blocked
+    }
+
     fun updateTournamentTitle(title: String) {
+        if (isPlayEditBlocked()) return
         updateActive { t -> t.copy(title = title.trim().ifBlank { TournamentEngine.defaultTitle(t.players.size, t.createdAtMillis) }) }
     }
 
     fun updateActivePrizePool(champPrize: Double, runnerUpPrize: Double = 0.0) {
+        if (isPlayEditBlocked()) return
         updateActive { t ->
             t.copy(
                 prizeAmount = champPrize.coerceAtLeast(0.0),
@@ -496,6 +557,7 @@ class LeagueViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     fun recordRoundWinner(roundId: String, winnerTeam: Int?) {
+        if (isPlayEditBlocked()) return
         val prevRound = _uiState.value.activeTournament?.rounds?.firstOrNull { it.id == roundId } ?: return
         val previousWinner = prevRound.winnerTeam
         val newWinner = if (previousWinner == winnerTeam) null else winnerTeam
@@ -520,6 +582,7 @@ class LeagueViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     private fun restoreRoundWinner(roundId: String, winnerTeam: Int?) {
+        if (isPlayEditBlocked()) return
         updateActive { t ->
             val rounds = t.rounds.map { r ->
                 if (r.id == roundId) r.copy(winnerTeam = winnerTeam) else r
@@ -529,6 +592,7 @@ class LeagueViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     fun updateRound(updatedRound: RoundMatch) {
+        if (isPlayEditBlocked()) return
         updateActive { t ->
             val rounds = t.rounds.map { if (it.id == updatedRound.id) updatedRound else it }
             TournamentEngine.ensureBreakers(t.copy(rounds = rounds))
@@ -537,6 +601,10 @@ class LeagueViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     fun toggleRoundTag(roundId: String, rawTag: String) {
+        if (syncState.value.isReadOnlyViewer) {
+            notifyPlayLocked()
+            return
+        }
         val tag = normalizeMatchTag(rawTag)
         updateActive { t ->
             val rounds = t.rounds.map { r ->
@@ -568,6 +636,10 @@ class LeagueViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     fun setRoundTagTargets(roundId: String, rawTag: String, targetPlayerIds: List<String>) {
+        if (syncState.value.isReadOnlyViewer) {
+            notifyPlayLocked()
+            return
+        }
         val tag = normalizeMatchTag(rawTag)
         updateActive { t ->
             val rounds = t.rounds.map { r ->
@@ -638,6 +710,7 @@ class LeagueViewModel(application: Application) : AndroidViewModel(application) 
      * with reset scores and freshly shuffled pairs / idle rotation / breakers.
      */
     fun startRematch() {
+        if (isPlayEditBlocked()) return
         val current = _uiState.value.activeTournament ?: return
         val names = current.players.map { it.name }
         val roundCount = current.rounds.size
@@ -705,18 +778,21 @@ class LeagueViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     fun addExtraRound() {
+        if (isPlayEditBlocked()) return
         updateActive { t -> TournamentEngine.addExtraRound(t) }
         val count = _uiState.value.activeTournament?.rounds?.size ?: 0
         notify("Added Round $count")
     }
 
     fun setActiveRoundCount(count: Int) {
+        if (isPlayEditBlocked()) return
         val target = count.coerceIn(1, 50)
         updateActive { t -> TournamentEngine.setRoundCount(t, target) }
         notify("Total rounds set to $target")
     }
 
     fun deleteRound(roundId: String) {
+        if (isPlayEditBlocked()) return
         val curCount = _uiState.value.activeTournament?.rounds?.size ?: 0
         if (curCount <= 1) {
             notify("At least 1 round is required.")
@@ -727,6 +803,7 @@ class LeagueViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     fun reshuffleUnplayedRounds() {
+        if (isPlayEditBlocked()) return
         val unplayed = _uiState.value.activeTournament?.rounds?.count { !it.isPlayed } ?: 0
         if (unplayed == 0) {
             notify("No unplayed rounds left to shuffle.")
@@ -737,6 +814,7 @@ class LeagueViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     fun renameActivePlayer(playerId: String, newName: String) {
+        if (isPlayEditBlocked()) return
         val clean = newName.trim()
         if (clean.isEmpty()) return
         updateActive { t ->
@@ -757,6 +835,7 @@ class LeagueViewModel(application: Application) : AndroidViewModel(application) 
         winnerId: String,
         reason: String = "PLAYOFF CUTOFF"
     ) {
+        if (isPlayEditBlocked()) return
         updateActive { t ->
             val list = t.tiebreakerMatches.toMutableList()
             val idx = list.indexOfFirst { it.involvesPair(playerAId, playerBId) }
@@ -777,6 +856,7 @@ class LeagueViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     fun clearTiebreakerWinner(playerAId: String, playerBId: String) {
+        if (isPlayEditBlocked()) return
         updateActive { t ->
             val updated = t.tiebreakerMatches.map { tb ->
                 if (tb.involvesPair(playerAId, playerBId)) tb.copy(winnerId = null) else tb
@@ -789,6 +869,7 @@ class LeagueViewModel(application: Application) : AndroidViewModel(application) 
     // ---- Playoffs (IPL Top 4) ----
 
     fun startOrResetPlayoffs(top4IdsOverride: List<String>? = null, manualOverride: Boolean = false) {
+        if (isPlayEditBlocked()) return
         updateAndPersist { state ->
             val active = state.activeTournament ?: return@updateAndPersist state
             val standings = TournamentEngine.computeStandings(active.players, active.rounds, active.tiebreakerMatches)
@@ -807,6 +888,7 @@ class LeagueViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     fun setPlayoffWinner(stage: PlayoffStage, winnerId: String) {
+        if (isPlayEditBlocked()) return
         updateAndPersist { state ->
             val active = state.activeTournament ?: return@updateAndPersist state
             val current = active.playoffs ?: return@updateAndPersist state
@@ -821,6 +903,7 @@ class LeagueViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     fun awardTrophyAndFinish(championPrize: Double, runnerUpPrize: Double = 0.0) {
+        if (isPlayEditBlocked()) return
         var championLabel: String? = null
         updateAndPersist { state ->
             val active = state.activeTournament ?: return@updateAndPersist state
@@ -839,7 +922,15 @@ class LeagueViewModel(application: Application) : AndroidViewModel(application) 
                 championPrize = championPrize.coerceAtLeast(0.0),
                 runnerUpPrize = runnerUpPrize.coerceAtLeast(0.0)
             )
-            val snapshot = TournamentEngine.createSnapshot(updatedActive, isArchivedEarly = false)
+            val existingSnap = updatedActive.archivedHistoryId?.let { id ->
+                state.history.firstOrNull { it.id == id }
+            }
+            val snapshot = TournamentEngine.createSnapshot(
+                updatedActive,
+                isArchivedEarly = false,
+                existingExpense = existingSnap?.totalExpense,
+                existingExpenseNote = existingSnap?.expenseNote.orEmpty()
+            )
             val updatedHistory = (listOf(snapshot) + state.history.filterNot { it.id == snapshot.id })
                 .sortedByDescending { it.dateMillis }
 
@@ -848,7 +939,8 @@ class LeagueViewModel(application: Application) : AndroidViewModel(application) 
             state.copy(
                 activeTournament = updatedActive.copy(archivedHistoryId = snapshot.id),
                 leaderboard = newLeaderboard,
-                history = updatedHistory
+                history = updatedHistory,
+                pendingExpenseSnapshotId = if (snapshot.totalExpense == null) snapshot.id else state.pendingExpenseSnapshotId
             )
         }
         championLabel?.let {
@@ -857,18 +949,25 @@ class LeagueViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     fun archiveActiveTournament(startFresh: Boolean) {
+        if (isPlayEditBlocked()) return
         var archived = false
         updateAndPersist { state ->
             val active = state.activeTournament ?: return@updateAndPersist state
+            val existingSnap = active.archivedHistoryId?.let { id ->
+                state.history.firstOrNull { it.id == id }
+            }
             val snapshot = TournamentEngine.createSnapshot(
                 active,
-                isArchivedEarly = active.playoffs?.isComplete != true
+                isArchivedEarly = active.playoffs?.isComplete != true,
+                existingExpense = existingSnap?.totalExpense,
+                existingExpenseNote = existingSnap?.expenseNote.orEmpty()
             )
             val updatedHistory = (listOf(snapshot) + state.history.filterNot { it.id == snapshot.id })
                 .sortedByDescending { it.dateMillis }
             archived = true
             state.copy(
                 history = updatedHistory,
+                pendingExpenseSnapshotId = if (snapshot.totalExpense == null) snapshot.id else state.pendingExpenseSnapshotId,
                 activeTournament = if (startFresh) null else active.copy(archivedHistoryId = snapshot.id),
                 standings = if (startFresh) emptyList() else state.standings,
                 setupDraft = if (startFresh) {
@@ -888,6 +987,7 @@ class LeagueViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     fun discardActiveTournament() {
+        if (isPlayEditBlocked()) return
         updateAndPersist { state ->
             val active = state.activeTournament
             state.copy(
@@ -962,6 +1062,30 @@ class LeagueViewModel(application: Application) : AndroidViewModel(application) 
             state.copy(history = updatedHistory)
         }
         notify("Final order updated & Leaderboard refreshed")
+    }
+
+    fun updateHistoryExpense(historyId: String, totalExpense: Int?, note: String) {
+        if (syncState.value.isReadOnlyViewer || _uiState.value.tamperLock.isLocked) {
+            notify("History edits are locked")
+            return
+        }
+        val cleanExpense = totalExpense?.takeIf { it > 0 }
+        val cleanNote = note.trim()
+        updateAndPersist { state ->
+            val updatedHistory = state.history.map { snap ->
+                if (snap.id == historyId) {
+                    snap.copy(totalExpense = cleanExpense, expenseNote = cleanNote)
+                } else {
+                    snap
+                }
+            }
+            state.copy(history = updatedHistory)
+        }
+        notify(if (cleanExpense != null) "Session expense saved (₹$cleanExpense)" else "Session expense cleared")
+    }
+
+    fun dismissPendingExpenseDialog() {
+        _uiState.update { it.copy(pendingExpenseSnapshotId = null) }
     }
 
     fun deleteHistoryEntry(historyId: String, rollbackLeaderboard: Boolean = true) {
@@ -1083,6 +1207,49 @@ class LeagueViewModel(application: Application) : AndroidViewModel(application) 
         notify(if (toOverseas) "$clean transferred to OVERSEAS" else "$clean transferred to NATIVE")
     }
 
+    fun setPlayerCareerBackground(playerName: String, theme: String, imagePath: String?) {
+        if (syncState.value.isReadOnlyViewer || _uiState.value.tamperLock.isLocked) {
+            notify("Career card edits are locked")
+            return
+        }
+        val clean = playerName.trim()
+        val key = clean.lowercase()
+        if (key.isEmpty()) return
+        val now = System.currentTimeMillis()
+        updateAndPersist { state ->
+            val hasEntry = state.roster.any { it.name.trim().lowercase() == key }
+            val updatedRoster = if (hasEntry) {
+                state.roster.map {
+                    if (it.name.trim().lowercase() == key) {
+                        it.copy(
+                            careerBgTheme = theme,
+                            careerBgImagePath = imagePath,
+                            updatedAtMillis = now
+                        )
+                    } else {
+                        it
+                    }
+                }
+            } else {
+                state.roster + RosterPlayer(
+                    name = clean,
+                    isOverseas = state.overseasByKey[key] == true,
+                    updatedAtMillis = now,
+                    careerBgTheme = theme,
+                    careerBgImagePath = imagePath
+                )
+            }.sortedBy { it.name.lowercase() }
+            state.copy(roster = updatedRoster)
+        }
+    }
+
+    fun getOrAssignRosterId(playerName: String): String {
+        val clean = playerName.trim()
+        val key = clean.lowercase()
+        val existing = _uiState.value.roster.firstOrNull { it.name.trim().lowercase() == key }
+        return existing?.id ?: key.replace(Regex("[^a-z0-9_-]"), "_").ifBlank { "player" }
+    }
+
     fun deleteRosterPlayer(id: String) {
         updateAndPersist { state ->
             state.copy(roster = state.roster.filterNot { it.id == id })
@@ -1130,9 +1297,59 @@ class LeagueViewModel(application: Application) : AndroidViewModel(application) 
     fun setTamperLock(locked: Boolean, pin: String = "") {
         val cleanPin = pin.filter(Char::isDigit).take(4)
         updateAndPersist { state ->
-            state.copy(tamperLock = TamperLockSettings(isLocked = locked, pin = if (locked) cleanPin else ""))
+            state.copy(
+                tamperLock = state.tamperLock.copy(
+                    isLocked = locked,
+                    pin = if (locked) cleanPin else ""
+                )
+            )
         }
         notify(if (locked) "Leaderboard & History locked" else "Leaderboard & History unlocked")
+    }
+
+    fun setPlayLocked(locked: Boolean) {
+        updateAndPersist { state ->
+            state.copy(tamperLock = state.tamperLock.copy(playLocked = locked))
+        }
+        notify(if (locked) "Play screen locked" else "Play screen unlocked")
+    }
+
+    // ---- Device-Local Live Viewer Predictions (never pushed to host) ----
+
+    fun predictRoundWinner(roundId: String, teamIdx: Int) {
+        val tId = _uiState.value.activeTournament?.id ?: return
+        updateAndPersist { state ->
+            val existing = state.viewerPredictions[tId] ?: ViewerPredictions(tournamentId = tId)
+            val curPick = existing.roundPredictions[roundId]
+            val updatedMap = existing.roundPredictions.toMutableMap().apply {
+                if (curPick == teamIdx) remove(roundId) else put(roundId, teamIdx)
+            }
+            state.copy(
+                viewerPredictions = state.viewerPredictions + (tId to existing.copy(roundPredictions = updatedMap))
+            )
+        }
+    }
+
+    fun predictPlayoffChampion(playerId: String) {
+        val tId = _uiState.value.activeTournament?.id ?: return
+        updateAndPersist { state ->
+            val existing = state.viewerPredictions[tId] ?: ViewerPredictions(tournamentId = tId)
+            val next = if (existing.predictedChampionId == playerId) null else playerId
+            state.copy(
+                viewerPredictions = state.viewerPredictions + (tId to existing.copy(predictedChampionId = next))
+            )
+        }
+    }
+
+    fun predictPlayoffRunnerUp(playerId: String) {
+        val tId = _uiState.value.activeTournament?.id ?: return
+        updateAndPersist { state ->
+            val existing = state.viewerPredictions[tId] ?: ViewerPredictions(tournamentId = tId)
+            val next = if (existing.predictedRunnerUpId == playerId) null else playerId
+            state.copy(
+                viewerPredictions = state.viewerPredictions + (tId to existing.copy(predictedRunnerUpId = next))
+            )
+        }
     }
 
     fun markOnboardingSeen() {
@@ -1153,10 +1370,11 @@ class LeagueViewModel(application: Application) : AndroidViewModel(application) 
             leaderboard = s.leaderboard,
             history = s.history,
             manualAchievements = s.manualAchievements,
-            roster = s.roster,
+            roster = s.roster.map { it.copy(careerBgImagePath = null) },
             hostOnlyEdit = syncState.value.hostOnlyEdit,
             tamperLock = s.tamperLock,
-            hasSeenOnboarding = s.hasSeenOnboarding
+            hasSeenOnboarding = s.hasSeenOnboarding,
+            viewerPredictions = s.viewerPredictions
         )
         return storage.encodeBackup(data)
     }
@@ -1172,6 +1390,7 @@ class LeagueViewModel(application: Application) : AndroidViewModel(application) 
                     TournamentEngine.computeStandings(it.players, it.rounds, it.tiebreakerMatches)
                 } ?: emptyList()
                 updateAndPersist { state ->
+                    val localBgPathByKey = state.roster.associate { it.name.trim().lowercase() to it.careerBgImagePath }
                     state.copy(
                         themeMode = data.themeMode,
                         setupDraft = data.setupDraft,
@@ -1180,7 +1399,12 @@ class LeagueViewModel(application: Application) : AndroidViewModel(application) 
                         leaderboard = TournamentEngine.sortLeaderboard(data.leaderboard),
                         history = data.history.sortedByDescending { it.dateMillis },
                         manualAchievements = data.manualAchievements,
-                        roster = data.roster.sortedBy { it.name.lowercase() },
+                        roster = data.roster
+                            .map { rp ->
+                                val k = rp.name.trim().lowercase()
+                                rp.copy(careerBgImagePath = localBgPathByKey[k])
+                            }
+                            .sortedBy { it.name.lowercase() },
                         tamperLock = data.tamperLock
                     )
                 }

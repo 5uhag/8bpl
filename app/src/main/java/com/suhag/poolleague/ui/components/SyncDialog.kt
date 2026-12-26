@@ -162,11 +162,19 @@ fun SyncSessionDialog(
                 }
 
                 syncState.errorText?.let { err ->
-                    Text(
-                        text = err,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = c.danger
-                    )
+                    Surface(
+                        shape = RoundedCornerShape(8.dp),
+                        color = c.dangerSoft,
+                        border = BorderStroke(1.dp, c.danger.copy(alpha = 0.45f)),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(
+                            text = err,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = c.danger,
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
+                        )
+                    }
                 }
 
                 when (syncState.role) {

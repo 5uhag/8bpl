@@ -73,7 +73,7 @@ private data class DiscoveryBeacon(
 class SyncManager(
     private val scope: CoroutineScope,
     private val getLocalData: () -> AppData,
-    private val onDataReconciled: (AppData, String) -> Unit
+    private val onDataReconciled: (AppData, String, Boolean) -> Unit
 ) {
     private val json = Json {
         ignoreUnknownKeys = true
@@ -87,7 +87,6 @@ class SyncManager(
     private var serverSocket: ServerSocket? = null
     private var serverJob: Job? = null
     private var beaconJob: Job? = null
-    private var autoSyncJob: Job? = null
     private val seenClients = mutableSetOf<String>()
 
     fun setHostOnlyEdit(enabled: Boolean) {
@@ -245,6 +244,24 @@ class SyncManager(
                     )
                 }
 
+                method == "GET" && (path == "/state" || path == "/sync") -> {
+                    // Always serve the latest host AppData JSON without caching (strips host device-local predictions & photo paths)
+                    val local = getLocalData()
+                    val hostSnapshot = local.copy(
+                        roster = local.roster.map { it.copy(careerBgImagePath = null) },
+                        hostOnlyEdit = _state.value.hostOnlyEdit,
+                        viewerPredictions = emptyMap()
+                    )
+                    val bodyJson = json.encodeToString(hostSnapshot)
+                    writeHttpResponse(
+                        output,
+                        200,
+                        "OK",
+                        bodyJson,
+                        extraHeaders = mapOf("X-8BPL-HOST-ONLY" to if (_state.value.hostOnlyEdit) "1" else "0")
+                    )
+                }
+
                 method == "POST" && path == "/sync" -> {
                     val contentLength = headers["content-length"]?.toIntOrNull()?.coerceIn(0, 5_000_000) ?: 0
                     val bodyBytes = ByteArray(contentLength)
@@ -293,7 +310,7 @@ class SyncManager(
                         )
                     }
                     scope.launch(Dispatchers.Main) {
-                        onDataReconciled(merged, "Synced with peer ($peerAddr)")
+                        onDataReconciled(merged, "Synced with peer ($peerAddr)", true)
                     }
                 }
 
@@ -315,6 +332,7 @@ class SyncManager(
         val headers = buildString {
             append("HTTP/1.1 $code $reason\r\n")
             append("Content-Type: application/json; charset=utf-8\r\n")
+            append("Cache-Control: no-store\r\n")
             append("Content-Length: ${bytes.size}\r\n")
             extraHeaders.forEach { (k, v) -> append("$k: $v\r\n") }
             append("Connection: close\r\n\r\n")
@@ -393,9 +411,12 @@ class SyncManager(
                         errorText = null
                     )
                 }
-                // Immediately run an initial sync after pairing and keep polling live updates
-                syncNow()
-                startClientAutoSync()
+                // Immediately run an initial live pull/sync after pairing (auto-poll loop runs in viewModelScope!)
+                if (hostOnlyFromPing) {
+                    pollHostStateOnce()
+                } else {
+                    syncNow()
+                }
             } else if (statusCode == 403) {
                 _state.update {
                     it.copy(
@@ -424,10 +445,87 @@ class SyncManager(
         }
     }
 
+    /**
+     * Lightweight read-only GET /state poll for live viewer screening.
+     * Never pushes viewer local data or viewer predictions to the host, and surfaces HTTP/connection errors cleanly.
+     */
+    suspend fun pollHostStateOnce() {
+        val cur = _state.value
+        if (cur.role != SyncRole.CLIENT || cur.hostIp.isBlank() || cur.pin.length != 4 || cur.isSyncing) return
+
+        val result = withContext(Dispatchers.IO) {
+            runCatching {
+                val url = URL("http://${cur.hostIp}:${cur.port}/state")
+                val conn = (url.openConnection() as HttpURLConnection).apply {
+                    requestMethod = "GET"
+                    useCaches = false
+                    connectTimeout = 3500
+                    readTimeout = 4500
+                    setRequestProperty("Cache-Control", "no-store")
+                    setRequestProperty("X-8BPL-PIN", cur.pin)
+                }
+                val code = conn.responseCode
+                val hostOnlyHdr = conn.getHeaderField("X-8BPL-HOST-ONLY") == "1"
+                val body = if (code in 200..299) {
+                    conn.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
+                } else {
+                    conn.disconnect()
+                    throw IllegalStateException("Host returned HTTP $code")
+                }
+                conn.disconnect()
+                json.decodeFromString<AppData>(body) to hostOnlyHdr
+            }
+        }
+
+        result.onSuccess { (remote, hostOnlyHdr) ->
+            val isHostOnly = hostOnlyHdr || remote.hostOnlyEdit
+            _state.update {
+                it.copy(
+                    hostOnlyEdit = isHostOnly,
+                    lastSyncedMillis = System.currentTimeMillis(),
+                    statusText = if (isHostOnly) "Read-Only • Live" else "Connected • Live",
+                    errorText = null
+                )
+            }
+            val local = getLocalData()
+            val applied = if (isHostOnly) {
+                val localBgPathByKey = local.roster.associate { it.name.trim().lowercase() to it.careerBgImagePath }
+                remote.copy(
+                    roster = remote.roster.map { rp ->
+                        val k = rp.name.trim().lowercase()
+                        rp.copy(careerBgImagePath = localBgPathByKey[k])
+                    },
+                    hostOnlyEdit = true,
+                    tamperLock = local.tamperLock,
+                    hasSeenOnboarding = local.hasSeenOnboarding,
+                    viewerPredictions = local.viewerPredictions
+                )
+            } else {
+                reconcileAppData(local, remote)
+            }
+            withContext(Dispatchers.Main) {
+                onDataReconciled(applied, "Live scorecard updated", false)
+            }
+        }.onFailure { err ->
+            val reason = when (err) {
+                is java.net.SocketTimeoutException -> "Timeout reaching ${cur.hostIp}:${cur.port}"
+                is java.net.ConnectException -> "Connection refused at ${cur.hostIp}:${cur.port}"
+                else -> err.message ?: err::class.java.simpleName
+            }
+            Log.w(TAG, "Viewer poll failed: $reason", err)
+            _state.update {
+                it.copy(
+                    statusText = "Reconnecting…",
+                    errorText = reason
+                )
+            }
+        }
+    }
+
     fun syncNow() {
         val cur = _state.value
         if (cur.role == SyncRole.HOST) {
-            // Host already auto-reconciles when clients sync; refresh status notice
+            // Host already serves latest JSON on GET /state and reconciles on POST /sync
             _state.update {
                 it.copy(
                     statusText = if (it.connectedPeers > 0) "Hosting • Ready for peer sync" else "Hosting • Waiting for peer",
@@ -438,18 +536,32 @@ class SyncManager(
         }
         if (cur.role != SyncRole.CLIENT || cur.hostIp.isBlank() || cur.pin.length != 4) return
 
+        if (cur.hostOnlyEdit) {
+            scope.launch(Dispatchers.IO) {
+                pollHostStateOnce()
+            }
+            return
+        }
+
         _state.update { it.copy(isSyncing = true, statusText = "Connected • Syncing", errorText = null) }
 
         scope.launch(Dispatchers.IO) {
             val result = runCatching {
                 val url = URL("http://${cur.hostIp}:${cur.port}/sync")
-                val payload = json.encodeToString(getLocalData()).toByteArray(Charsets.UTF_8)
+                val localData = getLocalData()
+                val outgoing = localData.copy(
+                    roster = localData.roster.map { it.copy(careerBgImagePath = null) },
+                    viewerPredictions = emptyMap()
+                )
+                val payload = json.encodeToString(outgoing).toByteArray(Charsets.UTF_8)
                 val conn = (url.openConnection() as HttpURLConnection).apply {
                     requestMethod = "POST"
                     doOutput = true
+                    useCaches = false
                     connectTimeout = 5000
                     readTimeout = 8000
                     setRequestProperty("Content-Type", "application/json; charset=utf-8")
+                    setRequestProperty("Cache-Control", "no-store")
                     setRequestProperty("X-8BPL-PIN", cur.pin)
                     setFixedLengthStreamingMode(payload.size)
                 }
@@ -463,7 +575,7 @@ class SyncManager(
                     throw IllegalStateException("HTTP $code")
                 }
                 conn.disconnect()
-                json.decodeFromString<AppData>(body) to (hostOnlyHdr)
+                json.decodeFromString<AppData>(body) to hostOnlyHdr
             }
 
             result.onSuccess { (merged, hostOnlyHdr) ->
@@ -477,8 +589,18 @@ class SyncManager(
                         errorText = null
                     )
                 }
+                val local = getLocalData()
                 withContext(Dispatchers.Main) {
-                    onDataReconciled(merged.copy(hostOnlyEdit = isHostOnly), if (isHostOnly) "Live scorecard updated" else "All data synced with ${cur.hostIp}")
+                    onDataReconciled(
+                        merged.copy(
+                            hostOnlyEdit = isHostOnly,
+                            tamperLock = local.tamperLock,
+                            hasSeenOnboarding = local.hasSeenOnboarding,
+                            viewerPredictions = local.viewerPredictions
+                        ),
+                        if (isHostOnly) "Live scorecard updated" else "All data synced with ${cur.hostIp}",
+                        true
+                    )
                 }
             }.onFailure { err ->
                 val reason = "${err::class.java.simpleName}: ${err.message ?: "Host unreachable"}"
@@ -494,23 +616,7 @@ class SyncManager(
         }
     }
 
-    private fun startClientAutoSync() {
-        autoSyncJob?.cancel()
-        autoSyncJob = scope.launch(Dispatchers.IO) {
-            while (isActive) {
-                delay(3500L)
-                val st = _state.value
-                if (st.role != SyncRole.CLIENT || st.hostIp.isBlank()) break
-                if (!st.isSyncing && st.hostOnlyEdit) {
-                    syncNow()
-                }
-            }
-        }
-    }
-
     fun stop() {
-        autoSyncJob?.cancel()
-        autoSyncJob = null
         beaconJob?.cancel()
         beaconJob = null
         serverJob?.cancel()
@@ -689,7 +795,19 @@ class SyncManager(
                         normalized.isArchivedEarly != existing.isArchivedEarly -> !normalized.isArchivedEarly
                         else -> normalized.dateMillis >= existing.dateMillis
                     }
-                    if (pickNew) mergedHistoryMap[normalized.id] = normalized
+                    val chosen = if (pickNew) normalized else existing
+                    val other = if (pickNew) existing else normalized
+                    val mergedSnap = if (chosen.totalExpense == null && other.totalExpense != null) {
+                        chosen.copy(
+                            totalExpense = other.totalExpense,
+                            expenseNote = chosen.expenseNote.ifBlank { other.expenseNote }
+                        )
+                    } else if (chosen.expenseNote.isBlank() && other.expenseNote.isNotBlank()) {
+                        chosen.copy(expenseNote = other.expenseNote)
+                    } else {
+                        chosen
+                    }
+                    mergedHistoryMap[normalized.id] = mergedSnap
                 }
             }
             val mergedHistory = mergedHistoryMap.values.sortedByDescending { it.dateMillis }
@@ -760,15 +878,16 @@ class SyncManager(
                 }
             }
 
-            // Union merge master roster by normalized lowercase name (newest updatedAtMillis wins for overseas status)
+            // Union merge master roster by normalized lowercase name (newest updatedAtMillis wins for overseas status;
+            // keep local device-private careerBgImagePath untouched and never trust remote file paths)
+            val localBgPathByKey = local.roster.associate { it.name.trim().lowercase() to it.careerBgImagePath }
             val mergedRosterMap = linkedMapOf<String, RosterPlayer>()
             (local.roster + remote.roster).forEach { rp ->
                 val key = rp.name.trim().lowercase()
                 if (key.isEmpty()) return@forEach
                 val existing = mergedRosterMap[key]
-                if (existing == null || rp.updatedAtMillis >= existing.updatedAtMillis) {
-                    mergedRosterMap[key] = rp
-                }
+                val chosen = if (existing == null || rp.updatedAtMillis >= existing.updatedAtMillis) rp else existing
+                mergedRosterMap[key] = chosen.copy(careerBgImagePath = localBgPathByKey[key])
             }
 
             return local.copy(
@@ -777,9 +896,10 @@ class SyncManager(
                 history = mergedHistory,
                 manualAchievements = mergedManualMap.values.sortedByDescending { it.awardedAtMillis },
                 roster = mergedRosterMap.values.sortedBy { it.name.lowercase() },
-                // Keep device-local tamper lock & onboarding state untouched
+                // Keep device-local tamper lock, onboarding & viewer predictions untouched
                 tamperLock = local.tamperLock,
-                hasSeenOnboarding = local.hasSeenOnboarding
+                hasSeenOnboarding = local.hasSeenOnboarding,
+                viewerPredictions = local.viewerPredictions
             )
         }
 

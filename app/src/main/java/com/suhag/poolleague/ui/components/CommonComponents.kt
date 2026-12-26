@@ -767,6 +767,8 @@ fun CompactTrophyStrip(
     awards: EarnedAwards,
     showZeros: Boolean = true,
     iconSizeDp: Int = 15,
+    backgroundColor: Color? = null,
+    borderColor: Color? = null,
     modifier: Modifier = Modifier
 ) {
     val c = PoolTheme.colors
@@ -785,8 +787,8 @@ fun CompactTrophyStrip(
         modifier = modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(8.dp))
-            .background(c.inputBg)
-            .border(1.dp, c.hairline, RoundedCornerShape(8.dp))
+            .background(backgroundColor ?: c.inputBg)
+            .border(1.dp, borderColor ?: c.hairline, RoundedCornerShape(8.dp))
             .padding(horizontal = 12.dp, vertical = 8.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically

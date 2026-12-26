@@ -14,13 +14,24 @@ data class RosterPlayer(
     val id: String = UUID.randomUUID().toString(),
     val name: String,
     val isOverseas: Boolean = false,
-    val updatedAtMillis: Long = 0L
+    val updatedAtMillis: Long = 0L,
+    val careerBgTheme: String = "DEFAULT",
+    val careerBgImagePath: String? = null
 )
 
 @Serializable
 data class TamperLockSettings(
     val isLocked: Boolean = false,
-    val pin: String = ""
+    val pin: String = "",
+    val playLocked: Boolean = false
+)
+
+@Serializable
+data class ViewerPredictions(
+    val tournamentId: String = "",
+    val roundPredictions: Map<String, Int> = emptyMap(),
+    val predictedChampionId: String? = null,
+    val predictedRunnerUpId: String? = null
 )
 
 @Serializable
@@ -35,7 +46,8 @@ data class AppData(
     val roster: List<RosterPlayer> = emptyList(),
     val hostOnlyEdit: Boolean = false,
     val tamperLock: TamperLockSettings = TamperLockSettings(),
-    val hasSeenOnboarding: Boolean = false
+    val hasSeenOnboarding: Boolean = false,
+    val viewerPredictions: Map<String, ViewerPredictions> = emptyMap()
 )
 
 @Serializable
@@ -275,7 +287,14 @@ enum class AchievementCategory(val label: String) {
     FOOTBALL("FOOTBALL"),
     CLASH("CR"),
     MLBB("MLBB"),
-    MINECRAFT("MC")
+    MINECRAFT("MC"),
+    MINI_MILITIA("MM"),
+    AMONG_US("SUS"),
+    TEMPLE_RUN("TR"),
+    SUBWAY_SURFERS("SS"),
+    LUDO_KING("LUDO"),
+    MARVEL("MVL"),
+    DC("DC")
 }
 
 enum class AchievementType(val label: String) {
@@ -387,7 +406,9 @@ data class TournamentSnapshot(
     val playoffs: PlayoffBracket? = null,
     val finalPlacements: List<FinalPlacement> = emptyList(),
     val manualFinalPlacementsOverride: Boolean = false,
-    val tiebreakerMatches: List<TiebreakerMatch> = emptyList()
+    val tiebreakerMatches: List<TiebreakerMatch> = emptyList(),
+    val totalExpense: Int? = null,
+    val expenseNote: String = ""
 )
 
 enum class AppTab(val label: String) {

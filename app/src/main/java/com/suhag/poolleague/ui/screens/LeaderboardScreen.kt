@@ -122,6 +122,7 @@ fun LeaderboardScreen(
     onUpdatePlayer: (AllTimePlayer) -> Unit,
     onDeletePlayer: (String) -> Unit,
     onUpdateFinalPlacements: (String, List<FinalPlacement>) -> Unit,
+    onUpdateHistoryExpense: (String, Int?, String) -> Unit = { _, _, _ -> },
     onDeleteHistoryEntry: (String, Boolean) -> Unit
 ) {
     val c = PoolTheme.colors
@@ -252,6 +253,11 @@ fun LeaderboardScreen(
         // Long-press toggles hidden Tamper Lock for RANKS / HISTORY
         item(key = "kpi") {
             if (segment == LeaderboardSegment.HISTORY) {
+                val expenseEntries = remember(history) { history.mapNotNull { it.totalExpense?.takeIf { e -> e > 0 } } }
+                val totalSpent = remember(expenseEntries) { expenseEntries.sum() }
+                val avgSpent = remember(expenseEntries) {
+                    if (expenseEntries.isNotEmpty()) totalSpent / expenseEntries.size else 0
+                }
                 FeltCard(
                     borderColor = if (tamperLock.isLocked) c.goldBorder else c.cardBorderStrong,
                     modifier = Modifier.combinedClickable(
@@ -295,6 +301,37 @@ fun LeaderboardScreen(
                             textColor = c.textSecondary,
                             bgColor = c.cardRaised
                         )
+                    }
+                    if (expenseEntries.isNotEmpty()) {
+                        Spacer(Modifier.height(10.dp))
+                        SubtleDivider()
+                        Spacer(Modifier.height(8.dp))
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column {
+                                Text("TOTAL SPENT", style = MaterialTheme.typography.labelSmall, color = c.textMuted)
+                                Text(
+                                    text = "₹$totalSpent",
+                                    style = MaterialTheme.typography.titleMedium.tabular(),
+                                    color = c.gold
+                                )
+                            }
+                            Column(horizontalAlignment = Alignment.End) {
+                                Text(
+                                    "AVG / NIGHT (${expenseEntries.size})",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = c.textMuted
+                                )
+                                Text(
+                                    text = "₹$avgSpent",
+                                    style = MaterialTheme.typography.titleMedium.tabular(),
+                                    color = c.textPrimary
+                                )
+                            }
+                        }
                     }
                 }
             } else {
@@ -442,6 +479,9 @@ fun LeaderboardScreen(
                         },
                         onSaveFinalPlacements = { reordered ->
                             onUpdateFinalPlacements(snap.id, reordered)
+                        },
+                        onUpdateExpense = { amount, note ->
+                            onUpdateHistoryExpense(snap.id, amount, note)
                         },
                         onDelete = { deleteHistoryCandidate = snap }
                     )

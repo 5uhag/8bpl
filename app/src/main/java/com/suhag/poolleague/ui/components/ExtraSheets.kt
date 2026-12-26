@@ -1,11 +1,17 @@
 package com.suhag.poolleague.ui.components
 
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -25,8 +31,12 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.Image
 import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.LockOpen
+import androidx.compose.material.icons.outlined.Palette
+import androidx.compose.material.icons.outlined.RestartAlt
+import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material.icons.outlined.SwapHoriz
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -43,14 +53,21 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
@@ -64,8 +81,15 @@ import com.suhag.poolleague.data.PairStat
 import com.suhag.poolleague.data.PlayerAchievementSummary
 import com.suhag.poolleague.data.PlayerChemistry
 import com.suhag.poolleague.data.TamperLockSettings
+import com.suhag.poolleague.data.ThemeMode
+import com.suhag.poolleague.ui.theme.PoolLeagueTheme
 import com.suhag.poolleague.ui.theme.PoolTheme
 import com.suhag.poolleague.ui.theme.tabular
+import com.suhag.poolleague.ui.util.CareerBgPreset
+import com.suhag.poolleague.ui.util.CareerCardHelper
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /**
  * Subtle streak badge shown ONLY when a player wins 3+ in a row (🔥+count)
@@ -127,94 +151,198 @@ fun StreakBadge(
 @Composable
 fun PlayerChemistrySheet(
     chemistry: PlayerChemistry,
+    playerRosterId: String = chemistry.playerName,
+    careerBgTheme: String = "DEFAULT",
+    careerBgImagePath: String? = null,
     isOverseas: Boolean = false,
     overseasByKey: Map<String, Boolean> = emptyMap(),
     isCareerView: Boolean = false,
     isReadOnly: Boolean = false,
+    isLocked: Boolean = false,
     achievementSummary: PlayerAchievementSummary? = null,
+    onUpdateBackground: ((playerName: String, theme: String, imagePath: String?) -> Unit)? = null,
+    onShareCareerCard: (() -> Unit)? = null,
     onTransferStatus: ((playerName: String, toOverseas: Boolean) -> Unit)? = null,
     onDismiss: () -> Unit
 ) {
     val c = PoolTheme.colors
+    val context = LocalContext.current
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val unbeaten = chemistry.opponentBreakdown.none { it.losses > 0 } && chemistry.totalWins > 0
     var confirmTransfer by remember { mutableStateOf(false) }
+    var showBgPicker by remember { mutableStateOf(false) }
+
+    val preset = remember(careerBgTheme) { CareerBgPreset.fromId(careerBgTheme) }
+    var customBitmap by remember(careerBgImagePath) { mutableStateOf<android.graphics.Bitmap?>(null) }
+    LaunchedEffect(careerBgImagePath) {
+        customBitmap = withContext(Dispatchers.IO) {
+            CareerCardHelper.loadLocalBitmap(careerBgImagePath)
+        }
+    }
+
+    val hasCustomBg = customBitmap != null || preset != CareerBgPreset.DEFAULT
+    val sheetBgColor = if (hasCustomBg) Color(0xFF0A0A0A) else c.card
+    val headerTitleColor = if (hasCustomBg) Color(0xFFF5F5F5) else c.textPrimary
+    val headerMutedColor = if (hasCustomBg) Color(0xFFB5B5B5) else c.textSecondary
+    val headerGoldColor = if (hasCustomBg) Color(0xFFE5B94C) else c.gold
+    val canEditBg = !isLocked && !isReadOnly && onUpdateBackground != null
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        containerColor = c.card,
+        containerColor = sheetBgColor,
         dragHandle = {
             Box(
                 modifier = Modifier
                     .padding(top = 12.dp, bottom = 8.dp)
                     .size(width = 36.dp, height = 4.dp)
                     .clip(RoundedCornerShape(2.dp))
-                    .background(c.cardBorderStrong)
+                    .background(if (hasCustomBg) Color(0x55FFFFFF) else c.cardBorderStrong)
             )
         }
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .verticalScroll(rememberScrollState())
-                .padding(start = 16.dp, end = 16.dp, bottom = 28.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            // Header (NO permanent ball avatar — balls vary per session)
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        Text(
-                            text = formatPlayerName(chemistry.playerName, isOverseas),
-                            style = MaterialTheme.typography.headlineSmall,
-                            color = c.textPrimary,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f, fill = false)
+        Box(modifier = Modifier.fillMaxWidth()) {
+            // Custom theme gradient + subtle grid OR local compressed photo + dark readability scrim
+            if (customBitmap != null || preset != CareerBgPreset.DEFAULT) {
+                if (customBitmap != null) {
+                    Image(
+                        bitmap = customBitmap!!.asImageBitmap(),
+                        contentDescription = null,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.matchParentSize()
+                    )
+                } else {
+                    Canvas(modifier = Modifier.matchParentSize()) {
+                        drawRect(
+                            brush = Brush.verticalGradient(
+                                listOf(preset.topComposeColor, preset.bottomComposeColor)
+                            )
                         )
-                        StreakBadge(chemistry.currentStreak)
-                    }
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        Text(
-                            text = if (isCareerView) "PLAYER CAREER CARD" else "TONIGHT'S CHEMISTRY",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = c.gold
-                        )
-                        StatusBadge(
-                            text = if (isOverseas) "OVERSEAS" else "NATIVE",
-                            textColor = if (isOverseas) c.gold else c.textSecondary,
-                            bgColor = if (isOverseas) c.goldSoft else c.cardRaised
-                        )
+                        val step = 36.dp.toPx()
+                        val gridColor = preset.accentComposeColor.copy(alpha = 0.10f)
+                        var x = 0f
+                        while (x <= size.width) {
+                            drawLine(gridColor, Offset(x, 0f), Offset(x, size.height), strokeWidth = 1f)
+                            x += step
+                        }
+                        var y = 0f
+                        while (y <= size.height) {
+                            drawLine(gridColor, Offset(0f, y), Offset(size.width, y), strokeWidth = 1f)
+                            y += step
+                        }
                     }
                 }
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp)
-                ) {
-                    Column(horizontalAlignment = Alignment.End) {
-                        Text(
-                            text = formatWinPct(chemistry.winPct),
-                            style = MaterialTheme.typography.headlineSmall.tabular(),
-                            color = c.gold
+                // Lighter dark gradient scrim (#0A0A0A at 38% -> 50% -> 62% alpha) so custom photo breathes cleanly
+                Box(
+                    modifier = Modifier
+                        .matchParentSize()
+                        .background(
+                            Brush.verticalGradient(
+                                colors = listOf(
+                                    Color(0x610A0A0A), // 38%
+                                    Color(0x800A0A0A), // 50%
+                                    Color(0x9E0A0A0A)  // 62%
+                                )
+                            )
                         )
-                        Text("WIN%", style = MaterialTheme.typography.labelSmall, color = c.textMuted)
-                    }
-                    IconButton(onClick = onDismiss, modifier = Modifier.size(40.dp)) {
-                        Icon(Icons.Outlined.Close, contentDescription = "Close", tint = c.textSecondary, modifier = Modifier.size(18.dp))
-                    }
-                }
+                )
             }
+
+            val glassFill = Color(0xFF121212).copy(alpha = 0.46f)
+            val glassBorder = Color.White.copy(alpha = 0.12f)
+
+            val sheetContent: @Composable () -> Unit = {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
+                    .padding(start = 16.dp, end = 16.dp, bottom = 28.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                // Header (NO permanent ball avatar — balls vary per session)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Text(
+                                text = formatPlayerName(chemistry.playerName, isOverseas),
+                                style = MaterialTheme.typography.headlineSmall,
+                                color = headerTitleColor,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f, fill = false)
+                            )
+                            StreakBadge(chemistry.currentStreak)
+                        }
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Text(
+                                text = if (isCareerView) "PLAYER CAREER CARD" else "TONIGHT'S CHEMISTRY",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = headerGoldColor
+                            )
+                            StatusBadge(
+                                text = if (isOverseas) "OVERSEAS" else "NATIVE",
+                                textColor = if (isOverseas) headerGoldColor else headerTitleColor,
+                                bgColor = if (isOverseas) Color(0x33E5B94C) else if (hasCustomBg) Color(0x28FFFFFF) else c.cardRaised
+                            )
+                        }
+                    }
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(0.dp)
+                    ) {
+                        Column(
+                            horizontalAlignment = Alignment.End,
+                            modifier = Modifier.padding(end = 4.dp)
+                        ) {
+                            Text(
+                                text = formatWinPct(chemistry.winPct),
+                                style = MaterialTheme.typography.titleLarge.tabular(),
+                                color = headerGoldColor
+                            )
+                            Text("WIN%", style = MaterialTheme.typography.labelSmall, color = headerMutedColor)
+                        }
+                        if (onUpdateBackground != null) {
+                            IconButton(
+                                onClick = { showBgPicker = true },
+                                enabled = canEditBg,
+                                modifier = Modifier.size(40.dp)
+                            ) {
+                                Icon(
+                                    Icons.Outlined.Palette,
+                                    contentDescription = "Card Background",
+                                    tint = if (canEditBg) headerGoldColor else headerMutedColor.copy(alpha = 0.4f),
+                                    modifier = Modifier.size(19.dp)
+                                )
+                            }
+                        }
+                        if (onShareCareerCard != null) {
+                            IconButton(
+                                onClick = onShareCareerCard,
+                                modifier = Modifier.size(40.dp)
+                            ) {
+                                Icon(
+                                    Icons.Outlined.Share,
+                                    contentDescription = "Share Career Card",
+                                    tint = headerGoldColor,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
+                        }
+                        IconButton(onClick = onDismiss, modifier = Modifier.size(40.dp)) {
+                            Icon(Icons.Outlined.Close, contentDescription = "Close", tint = headerMutedColor, modifier = Modifier.size(18.dp))
+                        }
+                    }
+                }
 
             // Transfer between NATIVE <-> OVERSEAS
             if (!isReadOnly && onTransferStatus != null) {
@@ -222,7 +350,10 @@ fun PlayerChemistrySheet(
                     onClick = { confirmTransfer = true },
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(8.dp),
-                    border = BorderStroke(1.dp, c.cardBorderStrong),
+                    colors = ButtonDefaults.outlinedButtonColors(
+                        containerColor = if (hasCustomBg) glassFill else Color.Transparent
+                    ),
+                    border = BorderStroke(1.dp, if (hasCustomBg) glassBorder else c.cardBorderStrong),
                     contentPadding = PaddingValues(vertical = 8.dp)
                 ) {
                     Icon(Icons.Outlined.SwapHoriz, contentDescription = null, tint = c.gold, modifier = Modifier.size(16.dp))
@@ -240,7 +371,9 @@ fun PlayerChemistrySheet(
             CompactTrophyStrip(
                 awards = chemistry.awards,
                 showZeros = true,
-                iconSizeDp = 17
+                iconSizeDp = 17,
+                backgroundColor = if (hasCustomBg) glassFill else null,
+                borderColor = if (hasCustomBg) glassBorder else null
             )
 
             // Unlocked Auto & Manual Achievement counts
@@ -252,14 +385,14 @@ fun PlayerChemistrySheet(
                     StatusBadge(
                         text = "AUTO: ${summary.autoCount}",
                         textColor = c.gold,
-                        bgColor = c.goldSoft,
-                        borderColor = c.goldBorder.copy(alpha = 0.45f)
+                        bgColor = if (hasCustomBg) glassFill else c.goldSoft,
+                        borderColor = c.goldBorder.copy(alpha = if (hasCustomBg) 0.65f else 0.45f)
                     )
                     StatusBadge(
                         text = "MANUAL: ${summary.manualCount}",
                         textColor = c.textPrimary,
-                        bgColor = c.cardRaised,
-                        borderColor = c.cardBorderStrong
+                        bgColor = if (hasCustomBg) glassFill else c.cardRaised,
+                        borderColor = if (hasCustomBg) glassBorder else c.cardBorderStrong
                     )
                 }
             }
@@ -274,12 +407,14 @@ fun PlayerChemistrySheet(
                         label = "TOTAL W–L",
                         value = "${chemistry.totalWins}–${chemistry.totalLosses}",
                         color = c.textPrimary,
+                        isGlass = hasCustomBg,
                         modifier = Modifier.weight(1f)
                     )
                     ChemistryKpi(
                         label = "NIGHTS PLAYED",
                         value = "${chemistry.nightsPlayed}",
                         color = c.textPrimary,
+                        isGlass = hasCustomBg,
                         modifier = Modifier.weight(1f)
                     )
                 }
@@ -291,12 +426,14 @@ fun PlayerChemistrySheet(
                         label = "BEST STREAK",
                         value = "${chemistry.bestStreak}W",
                         color = c.gold,
+                        isGlass = hasCustomBg,
                         modifier = Modifier.weight(1f)
                     )
                     ChemistryKpi(
                         label = "BREAKS",
                         value = "${chemistry.breaksCount}",
                         color = c.textPrimary,
+                        isGlass = hasCustomBg,
                         modifier = Modifier.weight(1f)
                     )
                 }
@@ -314,6 +451,7 @@ fun PlayerChemistrySheet(
                     emptyText = "—",
                     accent = c.gold,
                     overseasByKey = overseasByKey,
+                    isGlass = hasCustomBg,
                     modifier = Modifier.weight(1f)
                 )
                 RivalryTile(
@@ -322,6 +460,7 @@ fun PlayerChemistrySheet(
                     emptyText = "—",
                     accent = c.textPrimary,
                     overseasByKey = overseasByKey,
+                    isGlass = hasCustomBg,
                     modifier = Modifier.weight(1f)
                 )
                 RivalryTile(
@@ -330,6 +469,7 @@ fun PlayerChemistrySheet(
                     emptyText = if (unbeaten) "None — Unbeaten" else "No Nemesis",
                     accent = if (chemistry.nemesis != null) c.danger else c.textSecondary,
                     overseasByKey = overseasByKey,
+                    isGlass = hasCustomBg,
                     modifier = Modifier.weight(1f)
                 )
             }
@@ -338,8 +478,8 @@ fun PlayerChemistrySheet(
                 SectionHeader("With Partners")
                 Surface(
                     shape = RoundedCornerShape(12.dp),
-                    color = c.inputBg,
-                    border = BorderStroke(1.dp, c.cardBorder)
+                    color = if (hasCustomBg) glassFill else c.inputBg,
+                    border = BorderStroke(1.dp, if (hasCustomBg) glassBorder else c.cardBorder)
                 ) {
                     Column(modifier = Modifier.padding(12.dp)) {
                         chemistry.partnerBreakdown.forEachIndexed { idx, ps ->
@@ -354,8 +494,8 @@ fun PlayerChemistrySheet(
                 SectionHeader("Head-to-Head vs Opponents")
                 Surface(
                     shape = RoundedCornerShape(12.dp),
-                    color = c.inputBg,
-                    border = BorderStroke(1.dp, c.cardBorder)
+                    color = if (hasCustomBg) glassFill else c.inputBg,
+                    border = BorderStroke(1.dp, if (hasCustomBg) glassBorder else c.cardBorder)
                 ) {
                     Column(modifier = Modifier.padding(12.dp)) {
                         chemistry.opponentBreakdown.forEachIndexed { idx, ps ->
@@ -370,10 +510,44 @@ fun PlayerChemistrySheet(
                 Text(
                     text = "Play a round to generate partner and head-to-head stats.",
                     style = MaterialTheme.typography.bodySmall,
-                    color = c.textMuted
+                    color = headerMutedColor
                 )
             }
+            }
+            }
+            if (hasCustomBg) {
+                PoolLeagueTheme(themeMode = ThemeMode.DARK) {
+                    sheetContent()
+                }
+            } else {
+                sheetContent()
+            }
         }
+    }
+
+    if (showBgPicker && onUpdateBackground != null) {
+        CareerBgPickerDialog(
+            playerName = chemistry.playerName,
+            playerRosterId = playerRosterId,
+            currentTheme = careerBgTheme,
+            currentImagePath = careerBgImagePath,
+            onSelectTheme = { themeId ->
+                if (!careerBgImagePath.isNullOrBlank()) {
+                    CareerCardHelper.deleteLocalPhotoIfOwned(context, careerBgImagePath)
+                }
+                onUpdateBackground(chemistry.playerName, themeId, null)
+            },
+            onPhotoSaved = { newPath ->
+                onUpdateBackground(chemistry.playerName, careerBgTheme, newPath)
+                showBgPicker = false
+            },
+            onReset = {
+                CareerCardHelper.deleteLocalPhotoIfOwned(context, careerBgImagePath)
+                onUpdateBackground(chemistry.playerName, CareerBgPreset.DEFAULT.id, null)
+                showBgPicker = false
+            },
+            onDismiss = { showBgPicker = false }
+        )
     }
 
     if (confirmTransfer && onTransferStatus != null) {
@@ -425,14 +599,17 @@ private fun ChemistryKpi(
     label: String,
     value: String,
     color: Color,
+    isGlass: Boolean = false,
     modifier: Modifier = Modifier
 ) {
     val c = PoolTheme.colors
+    val fill = if (isGlass) Color(0xFF121212).copy(alpha = 0.46f) else c.inputBg
+    val border = if (isGlass) Color.White.copy(alpha = 0.12f) else c.cardBorder
     Column(
         modifier = modifier
             .clip(RoundedCornerShape(8.dp))
-            .background(c.inputBg)
-            .border(1.dp, c.cardBorder, RoundedCornerShape(8.dp))
+            .background(fill)
+            .border(1.dp, border, RoundedCornerShape(8.dp))
             .padding(vertical = 12.dp, horizontal = 8.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
@@ -449,14 +626,22 @@ private fun RivalryTile(
     emptyText: String,
     accent: Color,
     overseasByKey: Map<String, Boolean>,
+    isGlass: Boolean = false,
     modifier: Modifier = Modifier
 ) {
     val c = PoolTheme.colors
+    val fill = if (isGlass) Color(0xFF121212).copy(alpha = 0.46f) else c.cardRaised
+    val isHighlightedAccent = (accent == c.gold || accent == c.danger)
+    val borderColor = when {
+        isGlass && isHighlightedAccent -> accent.copy(alpha = if (stat != null) 0.72f else 0.35f)
+        isGlass -> Color.White.copy(alpha = 0.12f)
+        else -> accent.copy(alpha = if (stat != null) 0.55f else 0.25f)
+    }
     Column(
         modifier = modifier
             .clip(RoundedCornerShape(8.dp))
-            .background(c.cardRaised)
-            .border(1.dp, accent.copy(alpha = if (stat != null) 0.55f else 0.25f), RoundedCornerShape(8.dp))
+            .background(fill)
+            .border(1.dp, borderColor, RoundedCornerShape(8.dp))
             .padding(horizontal = 8.dp, vertical = 8.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(4.dp)
@@ -838,6 +1023,7 @@ fun TamperLockDialog(
     val c = PoolTheme.colors
     var pinInput by remember { mutableStateOf("") }
     var errorText by remember { mutableStateOf<String?>(null) }
+    val isAnyLocked = settings.isLocked || settings.playLocked
 
     Dialog(onDismissRequest = onDismiss) {
         Surface(
@@ -859,15 +1045,15 @@ fun TamperLockDialog(
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         Icon(
-                            imageVector = if (settings.isLocked) Icons.Outlined.Lock else Icons.Outlined.LockOpen,
+                            imageVector = if (isAnyLocked) Icons.Outlined.Lock else Icons.Outlined.LockOpen,
                             contentDescription = null,
-                            tint = if (settings.isLocked) c.gold else c.textSecondary,
+                            tint = if (isAnyLocked) c.gold else c.textSecondary,
                             modifier = Modifier.size(18.dp)
                         )
                         Text(
-                            text = if (settings.isLocked) "UNLOCK EDITS" else "LOCK EDITS",
+                            text = if (isAnyLocked) "UNLOCK EDITS" else "LOCK EDITS",
                             style = MaterialTheme.typography.titleMedium.copy(letterSpacing = 0.5.sp),
-                            color = if (settings.isLocked) c.gold else c.textPrimary
+                            color = if (isAnyLocked) c.gold else c.textPrimary
                         )
                     }
                     IconButton(onClick = onDismiss, modifier = Modifier.size(40.dp)) {
@@ -876,11 +1062,11 @@ fun TamperLockDialog(
                 }
 
                 Text(
-                    text = if (settings.isLocked) {
+                    text = if (isAnyLocked) {
                         if (settings.pin.isNotEmpty()) {
-                            "Enter the 4-digit PIN to re-enable Leaderboard edits, History deletes, and order overrides."
+                            "Enter the 4-digit PIN to re-enable Play, Leaderboard, and History edits."
                         } else {
-                            "Unlock to re-enable Leaderboard edits, History deletes, and order overrides."
+                            "Unlock to re-enable Play, Leaderboard, and History edits."
                         }
                     } else {
                         "Freeze All-Time Leaderboard manual edits, History deletions, and final-order overrides on this phone."
@@ -889,7 +1075,7 @@ fun TamperLockDialog(
                     color = c.textSecondary
                 )
 
-                val showPinField = (!settings.isLocked) || settings.pin.isNotEmpty()
+                val showPinField = (!isAnyLocked) || settings.pin.isNotEmpty()
                 if (showPinField) {
                     OutlinedTextField(
                         value = pinInput,
@@ -898,7 +1084,7 @@ fun TamperLockDialog(
                             errorText = null
                         },
                         label = {
-                            Text(if (settings.isLocked) "4-digit PIN" else "Optional 4-digit PIN")
+                            Text(if (isAnyLocked) "4-digit PIN" else "Optional 4-digit PIN")
                         },
                         singleLine = true,
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
@@ -926,7 +1112,7 @@ fun TamperLockDialog(
                     Spacer(Modifier.width(8.dp))
                     Button(
                         onClick = {
-                            if (settings.isLocked) {
+                            if (isAnyLocked) {
                                 if (settings.pin.isNotEmpty() && pinInput != settings.pin) {
                                     errorText = "Incorrect PIN"
                                 } else {
@@ -944,14 +1130,347 @@ fun TamperLockDialog(
                         },
                         shape = RoundedCornerShape(8.dp),
                         colors = ButtonDefaults.buttonColors(
-                            containerColor = if (settings.isLocked) c.accent else c.gold,
-                            contentColor = if (settings.isLocked) c.onAccent else c.onGold
+                            containerColor = if (isAnyLocked) c.accent else c.gold,
+                            contentColor = if (isAnyLocked) c.onAccent else c.onGold
                         )
                     ) {
                         Text(
-                            text = if (settings.isLocked) "UNLOCK" else "LOCK",
+                            text = if (isAnyLocked) "UNLOCK" else "LOCK",
                             fontWeight = FontWeight.Bold
                         )
+                    }
+                }
+            }
+        }
+    }
+}
+
+/**
+ * Swiss-brutalist Session Expense dialog shown after finishing/archiving a tournament
+ * or when editing a past night's spend from History.
+ */
+@Composable
+fun SessionExpenseDialog(
+    tournamentTitle: String,
+    initialExpense: Int? = null,
+    initialNote: String = "",
+    isEditing: Boolean = false,
+    onSave: (totalExpense: Int?, note: String) -> Unit,
+    onDismiss: () -> Unit
+) {
+    val c = PoolTheme.colors
+    var amountInput by remember(tournamentTitle, initialExpense) {
+        mutableStateOf(initialExpense?.takeIf { it > 0 }?.toString().orEmpty())
+    }
+    var noteInput by remember(tournamentTitle, initialNote) {
+        mutableStateOf(initialNote)
+    }
+
+    Dialog(onDismissRequest = onDismiss) {
+        Surface(
+            shape = RoundedCornerShape(16.dp),
+            color = c.card,
+            border = BorderStroke(1.dp, c.cardBorderStrong)
+        ) {
+            Column(
+                modifier = Modifier.padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "SESSION EXPENSE",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = c.gold
+                        )
+                        Spacer(Modifier.height(2.dp))
+                        Text(
+                            text = "How much did we spend tonight?",
+                            style = MaterialTheme.typography.titleMedium,
+                            color = c.textPrimary
+                        )
+                    }
+                    IconButton(onClick = onDismiss, modifier = Modifier.size(40.dp)) {
+                        Icon(
+                            Icons.Outlined.Close,
+                            contentDescription = "Close",
+                            tint = c.textSecondary,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
+                }
+
+                if (tournamentTitle.isNotBlank()) {
+                    Text(
+                        text = tournamentTitle,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = c.textSecondary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+
+                OutlinedTextField(
+                    value = amountInput,
+                    onValueChange = { amountInput = it.filter(Char::isDigit).take(7) },
+                    label = { Text("Total Spent (₹)") },
+                    prefix = {
+                        Text(
+                            "₹ ",
+                            style = MaterialTheme.typography.titleMedium.tabular(),
+                            color = c.gold
+                        )
+                    },
+                    placeholder = { Text("0") },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    colors = poolTextFieldColors(),
+                    shape = RoundedCornerShape(8.dp),
+                    textStyle = MaterialTheme.typography.titleMedium.tabular(),
+                    modifier = Modifier.fillMaxWidth()
+                )
+
+                OutlinedTextField(
+                    value = noteInput,
+                    onValueChange = { noteInput = it.take(80) },
+                    label = { Text("Note (optional)") },
+                    placeholder = { Text("Table fee, drinks/snacks") },
+                    singleLine = true,
+                    colors = poolTextFieldColors(),
+                    shape = RoundedCornerShape(8.dp),
+                    textStyle = MaterialTheme.typography.bodyMedium,
+                    modifier = Modifier.fillMaxWidth()
+                )
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.End
+                ) {
+                    TextButton(
+                        onClick = onDismiss,
+                        modifier = Modifier.height(40.dp)
+                    ) {
+                        Text(
+                            text = if (isEditing) "CANCEL" else "SKIP",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = c.textSecondary
+                        )
+                    }
+                    Spacer(Modifier.width(8.dp))
+                    Button(
+                        onClick = {
+                            val parsed = amountInput.trim().toIntOrNull()?.takeIf { it > 0 }
+                            onSave(parsed, noteInput.trim())
+                        },
+                        modifier = Modifier.height(40.dp),
+                        shape = RoundedCornerShape(8.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = c.gold,
+                            contentColor = c.onGold
+                        )
+                    ) {
+                        Text(
+                            text = "SAVE",
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+/**
+ * Compact Swiss-brutalist Career Card background picker dialog:
+ * - 6 built-in theme presets (Obsidian, Gold, Crimson, Emerald, Steel, Violet)
+ * - Zero-permission system Photo Picker (PickVisualMedia ImageOnly)
+ * - Downscales to max 1080px JPEG (80%) inside app-private filesDir
+ * - Reset button to clear local photo and revert to DEFAULT
+ */
+@Composable
+fun CareerBgPickerDialog(
+    playerName: String,
+    playerRosterId: String,
+    currentTheme: String,
+    currentImagePath: String?,
+    onSelectTheme: (String) -> Unit,
+    onPhotoSaved: (String) -> Unit,
+    onReset: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    val c = PoolTheme.colors
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var isSavingPhoto by remember { mutableStateOf(false) }
+    var photoError by remember { mutableStateOf<String?>(null) }
+
+    val photoPickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.PickVisualMedia()
+    ) { uri ->
+        if (uri != null) {
+            isSavingPhoto = true
+            photoError = null
+            scope.launch {
+                val res = withContext(Dispatchers.IO) {
+                    CareerCardHelper.importAndSavePhoto(context, uri, playerRosterId)
+                }
+                isSavingPhoto = false
+                res.onSuccess { savedPath ->
+                    onPhotoSaved(savedPath)
+                }.onFailure { err ->
+                    photoError = err.message ?: "Could not load selected photo"
+                }
+            }
+        }
+    }
+
+    Dialog(onDismissRequest = onDismiss) {
+        Surface(
+            shape = RoundedCornerShape(16.dp),
+            color = c.card,
+            border = BorderStroke(1.dp, c.cardBorderStrong)
+        ) {
+            Column(
+                modifier = Modifier.padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("CARD BACKGROUND", style = MaterialTheme.typography.labelSmall, color = c.gold)
+                        Text(
+                            text = playerName,
+                            style = MaterialTheme.typography.titleMedium,
+                            color = c.textPrimary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    IconButton(onClick = onDismiss, modifier = Modifier.size(40.dp)) {
+                        Icon(Icons.Outlined.Close, contentDescription = "Close", tint = c.textSecondary, modifier = Modifier.size(18.dp))
+                    }
+                }
+
+                // 3x2 grid of built-in Swiss-brutalist presets
+                val presets = CareerBgPreset.entries
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    presets.chunked(3).forEach { rowPresets ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            rowPresets.forEach { preset ->
+                                val selected = currentImagePath.isNullOrBlank() &&
+                                    CareerBgPreset.fromId(currentTheme) == preset
+                                Box(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .height(54.dp)
+                                        .clip(RoundedCornerShape(8.dp))
+                                        .background(
+                                            Brush.verticalGradient(
+                                                listOf(preset.topComposeColor, preset.bottomComposeColor)
+                                            )
+                                        )
+                                        .border(
+                                            width = if (selected) 2.dp else 1.dp,
+                                            color = if (selected) c.gold else c.cardBorderStrong,
+                                            shape = RoundedCornerShape(8.dp)
+                                        )
+                                        .clickable { onSelectTheme(preset.id) },
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(
+                                        text = preset.label,
+                                        style = MaterialTheme.typography.labelSmall.copy(
+                                            fontSize = 11.sp,
+                                            letterSpacing = 0.3.sp,
+                                            fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold
+                                        ),
+                                        color = if (selected) Color(0xFFE5B94C) else Color(0xFFE5E5E5)
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // Pick Photo (zero-permission system Photo Picker)
+                OutlinedButton(
+                    onClick = {
+                        photoPickerLauncher.launch(
+                            PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                        )
+                    },
+                    enabled = !isSavingPhoto,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(44.dp),
+                    shape = RoundedCornerShape(8.dp),
+                    border = BorderStroke(1.dp, c.goldBorder)
+                ) {
+                    Icon(
+                        Icons.Outlined.Image,
+                        contentDescription = null,
+                        tint = c.gold,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        text = if (isSavingPhoto) "SAVING PHOTO…" else "PICK PHOTO",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = c.gold
+                    )
+                }
+
+                if (!currentImagePath.isNullOrBlank()) {
+                    Text(
+                        text = "Custom local photo active (stays on this device only).",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = c.textMuted
+                    )
+                }
+
+                photoError?.let { err ->
+                    Text(err, style = MaterialTheme.typography.bodySmall, color = c.danger)
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    TextButton(
+                        onClick = onReset,
+                        modifier = Modifier.height(40.dp)
+                    ) {
+                        Icon(
+                            Icons.Outlined.RestartAlt,
+                            contentDescription = null,
+                            tint = c.textSecondary,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Spacer(Modifier.width(4.dp))
+                        Text("RESET", style = MaterialTheme.typography.labelLarge, color = c.textSecondary)
+                    }
+                    Button(
+                        onClick = onDismiss,
+                        modifier = Modifier.height(40.dp),
+                        shape = RoundedCornerShape(8.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = c.accent,
+                            contentColor = c.onAccent
+                        )
+                    ) {
+                        Text("DONE", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
                     }
                 }
             }

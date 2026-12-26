@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -189,24 +190,25 @@ fun AchievementsScreen(
             }
         }
 
-        // Category filter chips (ALL | CRICKET | F1 | FOOTBALL | CR | MLBB | MC)
+        // Category filter chips (horizontally scrollable LazyRow for 14 categories)
         item(key = "categories") {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState()),
+            val countsByCat = remember(unlocksByAchievement) {
+                AchievementCategory.entries.associateWith { cat ->
+                    if (cat == AchievementCategory.ALL) {
+                        unlockedCount to totalCount
+                    } else {
+                        val list = AchievementsEngine.ALL_ACHIEVEMENTS.filter { it.category == cat }
+                        list.count { !unlocksByAchievement[it.id].isNullOrEmpty() } to list.size
+                    }
+                }
+            }
+            LazyRow(
+                modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                AchievementCategory.entries.forEach { cat ->
+                items(items = AchievementCategory.entries, key = { it.name }) { cat ->
                     val selected = cat == selectedCategory
-                    val catTotal = if (cat == AchievementCategory.ALL) totalCount else {
-                        AchievementsEngine.ALL_ACHIEVEMENTS.count { it.category == cat }
-                    }
-                    val catUnlocked = if (cat == AchievementCategory.ALL) unlockedCount else {
-                        AchievementsEngine.ALL_ACHIEVEMENTS.count {
-                            it.category == cat && !unlocksByAchievement[it.id].isNullOrEmpty()
-                        }
-                    }
+                    val (catUnlocked, catTotal) = countsByCat[cat] ?: (0 to 0)
                     Surface(
                         shape = RoundedCornerShape(8.dp),
                         color = if (selected) c.accent else c.card,

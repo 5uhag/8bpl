@@ -67,6 +67,7 @@ import com.suhag.poolleague.data.PlayoffMatch
 import com.suhag.poolleague.data.StandingRow
 import com.suhag.poolleague.data.TournamentEngine
 import com.suhag.poolleague.data.TournamentState
+import com.suhag.poolleague.data.ViewerPredictions
 import com.suhag.poolleague.ui.PlayoffStage
 import com.suhag.poolleague.ui.components.FeltCard
 import com.suhag.poolleague.ui.components.PoolBallAvatar
@@ -87,6 +88,9 @@ fun BracketScreen(
     standings: List<StandingRow>,
     overseasByKey: Map<String, Boolean>,
     isReadOnlyViewer: Boolean,
+    predictions: ViewerPredictions?,
+    onPredictChampion: (String) -> Unit,
+    onPredictRunnerUp: (String) -> Unit,
     onGoToPlay: () -> Unit,
     onRecordTiebreaker: (String, String, String, String) -> Unit,
     onClearTiebreaker: (String, String) -> Unit,
@@ -160,6 +164,9 @@ fun BracketScreen(
             bracket = bracket,
             overseasByKey = overseasByKey,
             isReadOnlyViewer = isReadOnlyViewer,
+            predictions = predictions,
+            onPredictChampion = onPredictChampion,
+            onPredictRunnerUp = onPredictRunnerUp,
             onSetPlayoffWinner = onSetPlayoffWinner,
             onResetWithSeeds = { ids, manual -> onStartOrResetPlayoffs(ids, manual) },
             onAwardTrophy = onAwardTrophy,
@@ -416,6 +423,9 @@ private fun ActiveBracketView(
     bracket: PlayoffBracket,
     overseasByKey: Map<String, Boolean>,
     isReadOnlyViewer: Boolean,
+    predictions: ViewerPredictions?,
+    onPredictChampion: (String) -> Unit,
+    onPredictRunnerUp: (String) -> Unit,
     onSetPlayoffWinner: (PlayoffStage, String) -> Unit,
     onResetWithSeeds: (List<String>, Boolean) -> Unit,
     onAwardTrophy: (Double, Double) -> Unit,
@@ -674,6 +684,110 @@ private fun ActiveBracketView(
 
         // Top Bar
         item(key = "bracket_header") {
+            if (isReadOnlyViewer && bracket.seededTop4Ids.isNotEmpty()) {
+                val champPick = predictions?.predictedChampionId
+                val ruPick = predictions?.predictedRunnerUpId
+                val champStatus = when {
+                    champPick == null -> null
+                    !bracket.isComplete -> "PENDING"
+                    champPick == bracket.championId -> "HIT"
+                    else -> "MISS"
+                }
+                val ruStatus = when {
+                    ruPick == null -> null
+                    !bracket.isComplete -> "PENDING"
+                    ruPick == bracket.runnerUpId -> "HIT"
+                    else -> "MISS"
+                }
+                FeltCard(containerColor = c.card, borderColor = c.goldBorder.copy(alpha = 0.6f)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text("YOUR PLAYOFF PREDICTION", style = MaterialTheme.typography.labelSmall, color = c.gold)
+                        champStatus?.let {
+                            StatusBadge(
+                                text = "CHAMP: $it",
+                                textColor = when (it) { "HIT" -> c.gold; "MISS" -> c.danger; else -> c.textSecondary },
+                                bgColor = when (it) { "HIT" -> c.goldSoft; "MISS" -> c.dangerSoft; else -> c.cardRaised }
+                            )
+                        }
+                    }
+                    Spacer(Modifier.height(8.dp))
+                    Text("PICK #1 CHAMPION", style = MaterialTheme.typography.labelSmall, color = c.textMuted)
+                    Spacer(Modifier.height(4.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        bracket.seededTop4Ids.forEach { pid ->
+                            val picked = champPick == pid
+                            Surface(
+                                modifier = Modifier.weight(1f),
+                                shape = RoundedCornerShape(4.dp),
+                                color = if (picked) c.goldSoft else c.inputBg,
+                                border = BorderStroke(1.dp, if (picked) c.gold else c.cardBorder),
+                                enabled = !bracket.isComplete,
+                                onClick = { onPredictChampion(pid) }
+                            ) {
+                                Text(
+                                    text = playersById[pid]?.name ?: "?",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = if (picked) c.gold else c.textSecondary,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    textAlign = TextAlign.Center,
+                                    modifier = Modifier.padding(horizontal = 4.dp, vertical = 8.dp)
+                                )
+                            }
+                        }
+                    }
+                    Spacer(Modifier.height(8.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text("OPTIONAL #2 RUNNER-UP", style = MaterialTheme.typography.labelSmall, color = c.textMuted)
+                        ruStatus?.let {
+                            StatusBadge(
+                                text = "2ND: $it",
+                                textColor = when (it) { "HIT" -> c.gold; "MISS" -> c.danger; else -> c.textSecondary },
+                                bgColor = when (it) { "HIT" -> c.goldSoft; "MISS" -> c.dangerSoft; else -> c.cardRaised }
+                            )
+                        }
+                    }
+                    Spacer(Modifier.height(4.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        bracket.seededTop4Ids.forEach { pid ->
+                            val picked = ruPick == pid
+                            Surface(
+                                modifier = Modifier.weight(1f),
+                                shape = RoundedCornerShape(4.dp),
+                                color = if (picked) c.accentSoft else c.inputBg,
+                                border = BorderStroke(1.dp, if (picked) c.accent else c.cardBorder),
+                                enabled = !bracket.isComplete,
+                                onClick = { onPredictRunnerUp(pid) }
+                            ) {
+                                Text(
+                                    text = playersById[pid]?.name ?: "?",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = if (picked) c.accent else c.textSecondary,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    textAlign = TextAlign.Center,
+                                    modifier = Modifier.padding(horizontal = 4.dp, vertical = 8.dp)
+                                )
+                            }
+                        }
+                    }
+                }
+                Spacer(Modifier.height(8.dp))
+            }
             SectionHeader(
                 title = "IPL Playoff Bracket",
                 trailing = if (!isReadOnlyViewer) {

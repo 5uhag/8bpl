@@ -100,6 +100,7 @@ import com.suhag.poolleague.ui.components.OnboardingWalkthroughDialog
 import com.suhag.poolleague.ui.components.PlayerChemistrySheet
 import com.suhag.poolleague.ui.components.PlayersRosterDialog
 import com.suhag.poolleague.ui.components.RulesReferenceSheet
+import com.suhag.poolleague.ui.components.SessionExpenseDialog
 import com.suhag.poolleague.ui.components.SyncSessionDialog
 import com.suhag.poolleague.ui.components.TamperLockDialog
 import com.suhag.poolleague.ui.components.formatPlayerName
@@ -109,6 +110,8 @@ import com.suhag.poolleague.ui.screens.BracketScreen
 import com.suhag.poolleague.ui.screens.LeaderboardScreen
 import com.suhag.poolleague.ui.screens.PlayScreen
 import com.suhag.poolleague.ui.theme.PoolTheme
+import com.suhag.poolleague.ui.theme.tabular
+import com.suhag.poolleague.ui.util.CareerCardHelper
 import com.suhag.poolleague.ui.util.ShareCardGenerator
 import com.suhag.poolleague.ui.util.ShareStandingRow
 import com.suhag.poolleague.ui.util.ShareUpcomingRound
@@ -537,6 +540,32 @@ fun PoolLeagueApp(
                     }
                     HorizontalDivider(thickness = 1.dp, color = c.hairline)
                     if (syncState.isReadOnlyViewer) {
+                        val active = state.activeTournament
+                        val preds = active?.let { state.viewerPredictions[it.id] }
+                        var hits = 0
+                        var resolved = 0
+                        if (active != null && preds != null) {
+                            active.rounds.forEach { rd ->
+                                val pick = preds.roundPredictions[rd.id]
+                                val actual = rd.winnerTeam
+                                if (pick != null && actual != null) {
+                                    resolved++
+                                    if (pick == actual) hits++
+                                }
+                            }
+                            active.playoffs?.let { b ->
+                                if (b.isComplete) {
+                                    preds.predictedChampionId?.let { cp ->
+                                        resolved++
+                                        if (cp == b.championId) hits++
+                                    }
+                                    preds.predictedRunnerUpId?.let { rp ->
+                                        resolved++
+                                        if (rp == b.runnerUpId) hits++
+                                    }
+                                }
+                            }
+                        }
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -546,8 +575,12 @@ fun PoolLeagueApp(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Text(
-                                text = "READ-ONLY VIEWER • HOST CONTROLS SCORING",
-                                style = MaterialTheme.typography.labelSmall,
+                                text = if (preds != null && (preds.roundPredictions.isNotEmpty() || preds.predictedChampionId != null || preds.predictedRunnerUpId != null)) {
+                                    "READ-ONLY VIEWER • PREDICTIONS: $hits / $resolved"
+                                } else {
+                                    "READ-ONLY VIEWER • HOST CONTROLS SCORING"
+                                },
+                                style = MaterialTheme.typography.labelSmall.tabular(),
                                 color = c.gold
                             )
                         }
@@ -561,6 +594,14 @@ fun PoolLeagueApp(
                         if (tab != state.selectedTab) {
                             haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                             viewModel.selectTab(tab)
+                        }
+                    },
+                    onLongPressPlay = {
+                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                        if (state.tamperLock.playLocked && state.tamperLock.pin.isNotEmpty()) {
+                            showTamperLockDialog = true
+                        } else {
+                            viewModel.setPlayLocked(!state.tamperLock.playLocked)
                         }
                     },
                     onLongPressRanks = {
@@ -589,6 +630,9 @@ fun PoolLeagueApp(
                             roster = state.roster,
                             overseasByKey = state.overseasByKey,
                             isReadOnlyViewer = syncState.isReadOnlyViewer,
+                            playLocked = state.tamperLock.playLocked,
+                            lockPin = state.tamperLock.pin,
+                            predictions = state.activeTournament?.let { state.viewerPredictions[it.id] },
                             activeTournament = state.activeTournament,
                             standings = state.standings,
                             streaksByPlayerId = state.streaksByPlayerId,
@@ -614,6 +658,10 @@ fun PoolLeagueApp(
                             onUpdateTitle = viewModel::updateTournamentTitle,
                             onRecordTiebreaker = viewModel::recordTiebreakerWinner,
                             onClearTiebreaker = viewModel::clearTiebreakerWinner,
+                            onTogglePlayLock = viewModel::setPlayLocked,
+                            onRequestUnlockPlayWithPin = { showTamperLockDialog = true },
+                            onNotifyPlayLocked = viewModel::notifyPlayLocked,
+                            onPredictRoundWinner = viewModel::predictRoundWinner,
                             onShareLiveScorecard = ::triggerShareLiveScorecard,
                             onOpenRules = { showRulesSheet = true },
                             onGoToBracket = { viewModel.selectTab(AppTab.BRACKET) },
@@ -627,6 +675,9 @@ fun PoolLeagueApp(
                             standings = state.standings,
                             overseasByKey = state.overseasByKey,
                             isReadOnlyViewer = syncState.isReadOnlyViewer,
+                            predictions = state.activeTournament?.let { state.viewerPredictions[it.id] },
+                            onPredictChampion = viewModel::predictPlayoffChampion,
+                            onPredictRunnerUp = viewModel::predictPlayoffRunnerUp,
                             onGoToPlay = { viewModel.selectTab(AppTab.PLAY) },
                             onRecordTiebreaker = viewModel::recordTiebreakerWinner,
                             onClearTiebreaker = viewModel::clearTiebreakerWinner,
@@ -662,6 +713,7 @@ fun PoolLeagueApp(
                             onUpdatePlayer = viewModel::updateLeaderboardPlayer,
                             onDeletePlayer = viewModel::deleteLeaderboardPlayer,
                             onUpdateFinalPlacements = viewModel::updateHistoryFinalPlacements,
+                            onUpdateHistoryExpense = viewModel::updateHistoryExpense,
                             onDeleteHistoryEntry = viewModel::deleteHistoryEntry
                         )
 
@@ -730,9 +782,33 @@ fun PoolLeagueApp(
         if (showTamperLockDialog) {
             TamperLockDialog(
                 settings = state.tamperLock,
-                onSetLock = viewModel::setTamperLock,
+                onSetLock = { locked, pin ->
+                    viewModel.setTamperLock(locked, pin)
+                    if (!locked) viewModel.setPlayLocked(false)
+                },
                 onDismiss = { showTamperLockDialog = false }
             )
+        }
+
+        state.pendingExpenseSnapshotId?.let { pendingId ->
+            val snap = state.history.firstOrNull { it.id == pendingId }
+            if (snap != null) {
+                SessionExpenseDialog(
+                    tournamentTitle = snap.title,
+                    initialExpense = snap.totalExpense,
+                    initialNote = snap.expenseNote,
+                    isEditing = false,
+                    onSave = { amount, note ->
+                        viewModel.updateHistoryExpense(snap.id, amount, note)
+                        viewModel.dismissPendingExpenseDialog()
+                    },
+                    onDismiss = { viewModel.dismissPendingExpenseDialog() }
+                )
+            } else {
+                LaunchedEffect(pendingId) {
+                    viewModel.dismissPendingExpenseDialog()
+                }
+            }
         }
 
         if (showAboutDialog) {
@@ -843,16 +919,42 @@ fun PoolLeagueApp(
 
         selectedChemistry?.let { (chem, isCareer) ->
             val key = chem.playerName.trim().lowercase()
+            val rosterEntry = state.roster.firstOrNull { it.name.trim().lowercase() == key }
+            val bgTheme = rosterEntry?.careerBgTheme ?: "DEFAULT"
+            val bgImagePath = rosterEntry?.careerBgImagePath
+            val rosterId = rosterEntry?.id ?: viewModel.getOrAssignRosterId(chem.playerName)
+            val achSummary = AchievementsEngine.summarizeForPlayer(
+                chem.playerName,
+                state.achievementUnlocks
+            )
             PlayerChemistrySheet(
                 chemistry = chem,
+                playerRosterId = rosterId,
+                careerBgTheme = bgTheme,
+                careerBgImagePath = bgImagePath,
                 isOverseas = state.overseasByKey[key] == true,
                 overseasByKey = state.overseasByKey,
                 isCareerView = isCareer,
                 isReadOnly = syncState.isReadOnlyViewer,
-                achievementSummary = AchievementsEngine.summarizeForPlayer(
-                    chem.playerName,
-                    state.achievementUnlocks
-                ),
+                isLocked = state.tamperLock.isLocked,
+                achievementSummary = achSummary,
+                onUpdateBackground = { pName, themeId, imagePath ->
+                    viewModel.setPlayerCareerBackground(pName, themeId, imagePath)
+                },
+                onShareCareerCard = {
+                    val res = CareerCardHelper.shareCareerCard(
+                        context = context,
+                        chemistry = chem,
+                        isOverseas = state.overseasByKey[key] == true,
+                        isCareerView = isCareer,
+                        bgTheme = bgTheme,
+                        bgImagePath = bgImagePath,
+                        achievementSummary = achSummary
+                    )
+                    res.onFailure {
+                        showImmediateSnackbar(UiMessage("Could not share career card"))
+                    }
+                },
                 onTransferStatus = { pName, toOverseas ->
                     viewModel.transferPlayerStatus(pName, toOverseas)
                 },
@@ -884,6 +986,7 @@ fun PoolLeagueApp(
 private fun PoolBottomNavBar(
     selectedTab: AppTab,
     onSelectTab: (AppTab) -> Unit,
+    onLongPressPlay: () -> Unit,
     onLongPressRanks: () -> Unit
 ) {
     val c = PoolTheme.colors
@@ -937,7 +1040,11 @@ private fun PoolBottomNavBar(
                             indication = null,
                             onClick = { onSelectTab(tab) },
                             onLongClick = {
-                                if (tab == AppTab.LEADERBOARD) onLongPressRanks()
+                                when (tab) {
+                                    AppTab.PLAY -> onLongPressPlay()
+                                    AppTab.LEADERBOARD -> onLongPressRanks()
+                                    else -> Unit
+                                }
                             }
                         ),
                     contentAlignment = Alignment.Center

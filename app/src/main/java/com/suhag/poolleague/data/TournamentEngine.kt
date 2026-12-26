@@ -874,7 +874,9 @@ object TournamentEngine {
 
     fun createSnapshot(
         tournament: TournamentState,
-        isArchivedEarly: Boolean = false
+        isArchivedEarly: Boolean = false,
+        existingExpense: Int? = null,
+        existingExpenseNote: String = ""
     ): TournamentSnapshot {
         val standings = computeStandings(tournament.players, tournament.rounds, tournament.tiebreakerMatches)
         val nameById = tournament.players.associate { it.id to it.name }
@@ -897,7 +899,9 @@ object TournamentEngine {
             rounds = tournament.rounds,
             playoffs = tournament.playoffs,
             finalPlacements = finalPlacements,
-            tiebreakerMatches = tournament.tiebreakerMatches
+            tiebreakerMatches = tournament.tiebreakerMatches,
+            totalExpense = existingExpense,
+            expenseNote = existingExpenseNote
         )
     }
 
