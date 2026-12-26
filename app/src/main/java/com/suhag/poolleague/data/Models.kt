@@ -270,11 +270,12 @@ fun normalizeMatchTag(raw: String): String = when (raw.trim().uppercase()) {
 
 enum class AchievementCategory(val label: String) {
     ALL("ALL"),
+    CRICKET("CRICKET"),
     F1("F1"),
     FOOTBALL("FOOTBALL"),
-    CLASH("CLASH"),
+    CLASH("CR"),
     MLBB("MLBB"),
-    MINECRAFT("MINECRAFT")
+    MINECRAFT("MC")
 }
 
 enum class AchievementType(val label: String) {
