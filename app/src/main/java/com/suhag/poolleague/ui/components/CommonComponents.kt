@@ -64,7 +64,7 @@ fun FeltCard(
     onClick: (() -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit
 ) {
-    val shape = RoundedCornerShape(14.dp)
+    val shape = RoundedCornerShape(12.dp)
     if (onClick != null) {
         Surface(
             modifier = modifier.fillMaxWidth(),
@@ -74,7 +74,7 @@ fun FeltCard(
             shadowElevation = elevation,
             onClick = onClick
         ) {
-            Column(modifier = Modifier.padding(14.dp), content = content)
+            Column(modifier = Modifier.padding(16.dp), content = content)
         }
     } else {
         Surface(
@@ -84,7 +84,7 @@ fun FeltCard(
             border = BorderStroke(borderWidth, borderColor),
             shadowElevation = elevation
         ) {
-            Column(modifier = Modifier.padding(14.dp), content = content)
+            Column(modifier = Modifier.padding(16.dp), content = content)
         }
     }
 }
@@ -107,7 +107,7 @@ fun SectionHeader(
             Box(
                 modifier = Modifier
                     .width(3.dp)
-                    .height(13.dp)
+                    .height(12.dp)
                     .background(barColor, RoundedCornerShape(2.dp))
             )
             Spacer(Modifier.width(8.dp))
@@ -133,20 +133,20 @@ fun StatusBadge(
 ) {
     Box(
         modifier = modifier
-            .clip(RoundedCornerShape(6.dp))
+            .clip(RoundedCornerShape(4.dp))
             .background(bgColor)
             .then(
-                if (borderColor != null) Modifier.border(1.dp, borderColor, RoundedCornerShape(6.dp))
+                if (borderColor != null) Modifier.border(1.dp, borderColor, RoundedCornerShape(4.dp))
                 else Modifier
             )
-            .padding(horizontal = 7.dp, vertical = 3.dp),
+            .padding(horizontal = 8.dp, vertical = 4.dp),
         contentAlignment = Alignment.Center
     ) {
         Text(
             text = text.uppercase(Locale.getDefault()),
             style = MaterialTheme.typography.labelSmall.tabular(),
             color = textColor,
-            fontWeight = FontWeight.ExtraBold,
+            fontWeight = FontWeight.SemiBold,
             maxLines = 1
         )
     }
@@ -162,10 +162,10 @@ fun RankCircle(
     val c = PoolTheme.colors
     val (bg, fg, borderCol) = when {
         neutral -> Triple(c.cardRaised, c.textSecondary, c.cardBorder)
-        podiumMetallic && rank == 1 -> Triple(Color(0xFFE5B94C), Color(0xFF1A1405), Color(0xFFF7DB88))
+        podiumMetallic && rank == 1 -> Triple(c.gold, c.onGold, c.goldHighlight)
         podiumMetallic && rank == 2 -> Triple(Color(0xFFBAC6C2), Color(0xFF141A18), Color(0xFFE3ECE9))
         podiumMetallic && rank == 3 -> Triple(Color(0xFFCD8A55), Color(0xFF1D1108), Color(0xFFEAB387))
-        rank == 1 -> Triple(c.gold, if (c.isDark) Color(0xFF0A0A0A) else Color.White, c.gold)
+        rank == 1 -> Triple(c.gold, if (c.isDark) c.onGold else Color.White, c.gold)
         rank in 2..4 -> Triple(c.cardRaised, c.textPrimary, c.cardBorderStrong)
         else -> Triple(c.dangerSoft, c.danger, c.danger.copy(alpha = 0.45f))
     }
@@ -189,7 +189,7 @@ fun RankCircle(
             text = "$rank",
             style = MaterialTheme.typography.labelSmall.tabular().copy(
                 fontSize = (sizeDp * 0.42f).sp,
-                fontWeight = FontWeight.Black
+                fontWeight = FontWeight.Bold
             ),
             color = fg
         )
@@ -209,14 +209,14 @@ fun PlainRankText(
     val c = PoolTheme.colors
     val color = when (rank) {
         1 -> c.gold
-        2 -> if (c.isDark) Color(0xFFC8C8C8) else Color(0xFF707070)
-        3 -> if (c.isDark) Color(0xFFCD7F32) else Color(0xFFA86420)
+        2 -> c.podiumSilver
+        3 -> c.podiumBronze
         else -> c.textMuted
     }
     Text(
         text = "$rank",
         style = MaterialTheme.typography.labelLarge.tabular().copy(
-            fontWeight = if (rank <= 3) FontWeight.Black else FontWeight.SemiBold,
+            fontWeight = if (rank <= 3) FontWeight.Bold else FontWeight.Medium,
             fontSize = if (rank <= 3) 14.sp else 13.sp
         ),
         color = color,
@@ -360,7 +360,7 @@ fun BallPickerDialog(
         Box(
             modifier = Modifier
                 .size(44.dp)
-                .clip(RoundedCornerShape(10.dp))
+                .clip(RoundedCornerShape(8.dp))
                 .background(
                     when {
                         isSelected -> c.goldSoft
@@ -369,14 +369,14 @@ fun BallPickerDialog(
                     }
                 )
                 .border(
-                    width = if (isSelected) 1.8.dp else 1.dp,
+                    width = if (isSelected) 1.5.dp else 1.dp,
                     color = when {
                         isSelected -> c.gold
                         isLockedChamp -> c.cardBorder
                         isTaken -> c.hairline
                         else -> c.cardBorder
                     },
-                    shape = RoundedCornerShape(10.dp)
+                    shape = RoundedCornerShape(8.dp)
                 )
                 .clickable(enabled = enabled) { onSelect(num) },
             contentAlignment = Alignment.Center
@@ -422,12 +422,12 @@ fun BallPickerDialog(
             border = BorderStroke(1.dp, c.cardBorderStrong)
         ) {
             Column(
-                modifier = Modifier.padding(18.dp),
+                modifier = Modifier.padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 Text(
                     text = "PICK BALL • ${playerName.ifBlank { "PLAYER" }.uppercase()}",
-                    style = MaterialTheme.typography.titleMedium.copy(letterSpacing = 0.6.sp),
+                    style = MaterialTheme.typography.titleMedium.copy(letterSpacing = 0.4.sp),
                     color = c.gold,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
@@ -440,7 +440,7 @@ fun BallPickerDialog(
                 ) {
                     (1..5).forEach { BallChoice(it) }
                 }
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     BallChoice(6)
                     BallChoice(7)
                 }
@@ -461,7 +461,7 @@ fun BallPickerDialog(
                         )
                         Text(
                             text = if (isDefendingChampion) {
-                                "Unlocked as defending champion!"
+                                "Unlocked as defending champion"
                             } else {
                                 "Win the last cup to unlock #8${defendingChampionName?.let { " (held by $it)" } ?: ""}"
                             },
@@ -480,7 +480,7 @@ fun BallPickerDialog(
                 ) {
                     (9..13).forEach { BallChoice(it) }
                 }
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     BallChoice(14)
                     BallChoice(15)
                 }
@@ -724,7 +724,7 @@ fun EarnedAwardsRow(
     Row(
         modifier = modifier,
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(5.dp)
+        horizontalArrangement = Arrangement.spacedBy(4.dp)
     ) {
         val entries = listOf(
             1 to awards.goldCount,
@@ -738,16 +738,16 @@ fun EarnedAwardsRow(
             if (count > 0) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(1.dp)
+                    horizontalArrangement = Arrangement.spacedBy(2.dp)
                 ) {
                     RankRewardBadge(rank = rank, totalPlayers = 6, sizeDp = iconSizeDp)
                     if (count > 1) {
                         Text(
                             text = "×$count",
                             style = MaterialTheme.typography.labelSmall.tabular().copy(
-                                fontSize = 10.sp,
+                                fontSize = 11.sp,
                                 letterSpacing = 0.sp,
-                                fontWeight = FontWeight.Black
+                                fontWeight = FontWeight.SemiBold
                             ),
                             color = c.textSecondary
                         )
@@ -787,22 +787,21 @@ fun CompactTrophyStrip(
             .clip(RoundedCornerShape(8.dp))
             .background(c.inputBg)
             .border(1.dp, c.hairline, RoundedCornerShape(8.dp))
-            .padding(horizontal = 10.dp, vertical = 6.dp),
+            .padding(horizontal = 12.dp, vertical = 8.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically
     ) {
         visible.forEach { (rank, count) ->
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(3.dp),
-                modifier = if (count == 0) Modifier else Modifier
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
             ) {
                 RankRewardBadge(rank = rank, totalPlayers = 6, sizeDp = iconSizeDp)
                 Text(
                     text = "$count",
                     style = MaterialTheme.typography.labelSmall.tabular().copy(
                         fontSize = 11.sp,
-                        fontWeight = if (count > 0) FontWeight.Black else FontWeight.Normal
+                        fontWeight = if (count > 0) FontWeight.Bold else FontWeight.Normal
                     ),
                     color = when {
                         count == 0 -> c.textMuted.copy(alpha = 0.45f)

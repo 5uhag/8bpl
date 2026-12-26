@@ -16,7 +16,8 @@ data class AppData(
     val setupDraft: SetupDraft = SetupDraft(),
     val activeTournament: TournamentState? = null,
     val leaderboard: List<AllTimePlayer> = emptyList(),
-    val history: List<TournamentSnapshot> = emptyList()
+    val history: List<TournamentSnapshot> = emptyList(),
+    val manualAchievements: List<ManualAchievementAward> = emptyList()
 )
 
 @Serializable
@@ -52,7 +53,8 @@ data class RoundMatch(
     val idlePlayerIds: List<String> = emptyList(),
     val breakerId: String? = null,
     val winnerTeam: Int? = null,
-    val tags: List<String> = emptyList()
+    val tags: List<String> = emptyList(),
+    val tagTargets: Map<String, List<String>> = emptyMap()
 ) {
     val isPlayed: Boolean get() = winnerTeam != null
 
@@ -65,6 +67,28 @@ data class RoundMatch(
             idlePlayerId != null -> listOf(idlePlayerId)
             else -> emptyList()
         }
+
+    /**
+     * Returns attributed player IDs for a tag, falling back cleanly for legacy JSON backups
+     * that stored plain `tags` without `tagTargets`.
+     */
+    fun attributedPlayersFor(tag: String): List<String> {
+        val explicit = tagTargets[tag] ?: tagTargets.entries.firstOrNull {
+            it.key.equals(tag, ignoreCase = true)
+        }?.value
+        if (!explicit.isNullOrEmpty()) return explicit
+        if (tags.none { it.equals(tag, ignoreCase = true) }) return emptyList()
+        val wt = winnerTeam ?: return (teamA + teamB + teamC).distinct()
+        val winners = when (wt) {
+            0 -> teamA
+            1 -> teamB
+            2 -> teamC
+            else -> emptyList()
+        }
+        val losers = (teamA + teamB + teamC).filter { it !in winners }
+        val normalized = normalizeMatchTag(tag)
+        return if (normalized in NEGATIVE_MATCH_TAGS) losers else winners
+    }
 }
 
 @Serializable
@@ -192,11 +216,85 @@ data class EarnedAwards(
 }
 
 val QUICK_MATCH_TAGS = listOf(
-    "Break & Run",
-    "8-Ball Scratch",
-    "Clutch",
-    "Foul Win"
+    "BREAK & RUN",
+    "8-BALL FOUL",
+    "COMBO",
+    "BANK SHOT",
+    "REVERSE SWEEP",
+    "CLUTCH",
+    "CLEAN SHEET",
+    "SNOOKERED"
 )
+
+val TEAM_DEFAULT_TAGS = setOf(
+    "CLEAN SHEET",
+    "CLUTCH",
+    "REVERSE SWEEP"
+)
+
+val NEGATIVE_MATCH_TAGS = setOf(
+    "8-BALL FOUL",
+    "SNOOKERED"
+)
+
+fun normalizeMatchTag(raw: String): String = when (raw.trim().uppercase()) {
+    "BREAK & RUN", "BREAK AND RUN" -> "BREAK & RUN"
+    "8-BALL SCRATCH", "8-BALL FOUL", "FOUL WIN" -> "8-BALL FOUL"
+    "COMBO" -> "COMBO"
+    "BANK SHOT" -> "BANK SHOT"
+    "REVERSE SWEEP" -> "REVERSE SWEEP"
+    "CLUTCH" -> "CLUTCH"
+    "CLEAN SHEET" -> "CLEAN SHEET"
+    "SNOOKERED" -> "SNOOKERED"
+    else -> raw.trim().uppercase()
+}
+
+enum class AchievementCategory(val label: String) {
+    ALL("ALL"),
+    F1("F1"),
+    FOOTBALL("FOOTBALL"),
+    CLASH("CLASH"),
+    MLBB("MLBB"),
+    MINECRAFT("MINECRAFT")
+}
+
+enum class AchievementType(val label: String) {
+    AUTO("AUTO"),
+    MANUAL("MANUAL")
+}
+
+data class AchievementDef(
+    val id: String,
+    val title: String,
+    val category: AchievementCategory,
+    val type: AchievementType,
+    val description: String
+)
+
+@Serializable
+data class ManualAchievementAward(
+    val id: String = UUID.randomUUID().toString(),
+    val achievementId: String,
+    val playerKey: String,
+    val playerName: String,
+    val awardedAtMillis: Long = System.currentTimeMillis()
+)
+
+data class AchievementUnlock(
+    val achievementId: String,
+    val playerKey: String,
+    val playerName: String,
+    val count: Int = 1,
+    val isManual: Boolean = false
+)
+
+data class PlayerAchievementSummary(
+    val autoCount: Int = 0,
+    val manualCount: Int = 0,
+    val unlockedTitles: List<String> = emptyList()
+) {
+    val total: Int get() = autoCount + manualCount
+}
 
 data class PairStat(
     val otherPlayerId: String,
@@ -276,5 +374,5 @@ enum class AppTab(val label: String) {
     PLAY("Play"),
     BRACKET("Bracket"),
     LEADERBOARD("Leaderboard"),
-    HISTORY("History")
+    ACHIEVEMENTS("Achievements")
 }

@@ -4,12 +4,16 @@ import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.suhag.poolleague.BuildConfig
+import com.suhag.poolleague.data.AchievementUnlock
+import com.suhag.poolleague.data.AchievementsEngine
 import com.suhag.poolleague.data.AggregatedHistoryRow
 import com.suhag.poolleague.data.AllTimePlayer
 import com.suhag.poolleague.data.AppData
 import com.suhag.poolleague.data.AppTab
 import com.suhag.poolleague.data.EarnedAwards
 import com.suhag.poolleague.data.LeagueStorage
+import com.suhag.poolleague.data.ManualAchievementAward
+import com.suhag.poolleague.data.NEGATIVE_MATCH_TAGS
 import com.suhag.poolleague.data.PlayerChemistry
 import com.suhag.poolleague.data.PlayoffBracket
 import com.suhag.poolleague.data.RoundMatch
@@ -17,10 +21,12 @@ import com.suhag.poolleague.data.SetupDraft
 import com.suhag.poolleague.data.StandingRow
 import com.suhag.poolleague.data.SyncManager
 import com.suhag.poolleague.data.SyncUiState
+import com.suhag.poolleague.data.TEAM_DEFAULT_TAGS
 import com.suhag.poolleague.data.ThemeMode
 import com.suhag.poolleague.data.TournamentEngine
 import com.suhag.poolleague.data.TournamentSnapshot
 import com.suhag.poolleague.data.TournamentState
+import com.suhag.poolleague.data.normalizeMatchTag
 import com.suhag.poolleague.ui.util.UpdateCheckResult
 import com.suhag.poolleague.ui.util.UpdateChecker
 import kotlinx.coroutines.Dispatchers
@@ -47,6 +53,8 @@ data class LeagueUiState(
     val streaksByPlayerId: Map<String, Int> = emptyMap(),
     val chemistryByPlayerId: Map<String, PlayerChemistry> = emptyMap(),
     val allTimeHistoryRows: List<AggregatedHistoryRow> = emptyList(),
+    val manualAchievements: List<ManualAchievementAward> = emptyList(),
+    val achievementUnlocks: Map<String, List<AchievementUnlock>> = emptyMap(),
     val availableUpdate: UpdateCheckResult.UpdateAvailable? = null,
     val isCheckingUpdate: Boolean = false
 )
@@ -81,7 +89,8 @@ class LeagueViewModel(application: Application) : AndroidViewModel(application) 
                 setupDraft = s.setupDraft,
                 activeTournament = s.activeTournament,
                 leaderboard = s.leaderboard,
-                history = s.history
+                history = s.history,
+                manualAchievements = s.manualAchievements
             )
         },
         onDataReconciled = { merged, message ->
@@ -94,7 +103,8 @@ class LeagueViewModel(application: Application) : AndroidViewModel(application) 
                     activeTournament = fixedActive,
                     standings = standings,
                     leaderboard = TournamentEngine.sortLeaderboard(merged.leaderboard),
-                    history = merged.history.sortedByDescending { it.dateMillis }
+                    history = merged.history.sortedByDescending { it.dateMillis },
+                    manualAchievements = merged.manualAchievements
                 )
             }
             notify(message)
@@ -146,6 +156,7 @@ class LeagueViewModel(application: Application) : AndroidViewModel(application) 
         val streaks = active?.let { TournamentEngine.computeCurrentStreaks(it.players, it.rounds) } ?: emptyMap()
         val chem = active?.let { TournamentEngine.computePlayerChemistry(it.players, it.rounds) } ?: emptyMap()
         val allTimeRows = TournamentEngine.aggregateAllTimeFromHistory(normalizedHistory)
+        val unlocks = AchievementsEngine.computeUnlocks(normalizedHistory, active, data.manualAchievements)
         return LeagueUiState(
             selectedTab = AppTab.PLAY,
             themeMode = data.themeMode,
@@ -157,7 +168,9 @@ class LeagueViewModel(application: Application) : AndroidViewModel(application) 
             earnedAwardsByPlayer = awards,
             streaksByPlayerId = streaks,
             chemistryByPlayerId = chem,
-            allTimeHistoryRows = allTimeRows
+            allTimeHistoryRows = allTimeRows,
+            manualAchievements = data.manualAchievements,
+            achievementUnlocks = unlocks
         )
     }
 
@@ -168,7 +181,8 @@ class LeagueViewModel(application: Application) : AndroidViewModel(application) 
             setupDraft = state.setupDraft,
             activeTournament = state.activeTournament,
             leaderboard = state.leaderboard,
-            history = state.history
+            history = state.history,
+            manualAchievements = state.manualAchievements
         )
         viewModelScope.launch(Dispatchers.IO) {
             storage.saveBlocking(snapshot)
@@ -198,6 +212,18 @@ class LeagueViewModel(application: Application) : AndroidViewModel(application) 
                 next = next.copy(
                     streaksByPlayerId = act?.let { TournamentEngine.computeCurrentStreaks(it.players, it.rounds) } ?: emptyMap(),
                     chemistryByPlayerId = act?.let { TournamentEngine.computePlayerChemistry(it.players, it.rounds) } ?: emptyMap()
+                )
+            }
+            if (next.history !== current.history ||
+                next.activeTournament !== current.activeTournament ||
+                next.manualAchievements !== current.manualAchievements
+            ) {
+                next = next.copy(
+                    achievementUnlocks = AchievementsEngine.computeUnlocks(
+                        history = next.history,
+                        activeTournament = next.activeTournament,
+                        manualAchievements = next.manualAchievements
+                    )
                 )
             }
             persistAsync(next)
@@ -432,18 +458,101 @@ class LeagueViewModel(application: Application) : AndroidViewModel(application) 
         notify("Round ${updatedRound.roundNumber} updated")
     }
 
-    fun toggleRoundTag(roundId: String, tag: String) {
+    fun toggleRoundTag(roundId: String, rawTag: String) {
+        val tag = normalizeMatchTag(rawTag)
         updateActive { t ->
             val rounds = t.rounds.map { r ->
                 if (r.id == roundId) {
-                    val updatedTags = if (tag in r.tags) r.tags - tag else r.tags + tag
-                    r.copy(tags = updatedTags)
+                    val alreadyHas = r.tags.any { normalizeMatchTag(it) == tag }
+                    if (alreadyHas) {
+                        val updatedTags = r.tags.filterNot { normalizeMatchTag(it) == tag }
+                        val updatedTargets = r.tagTargets.filterKeys { normalizeMatchTag(it) != tag }
+                        r.copy(tags = updatedTags, tagTargets = updatedTargets)
+                    } else {
+                        val pairCandidates = defaultCandidatesForTag(r, tag)
+                        val defaultTargets = when {
+                            tag in TEAM_DEFAULT_TAGS -> pairCandidates
+                            pairCandidates.isNotEmpty() -> listOf(pairCandidates.first())
+                            else -> emptyList()
+                        }
+                        val updatedTags = r.tags + tag
+                        val updatedTargets = r.tagTargets.toMutableMap().apply {
+                            if (defaultTargets.isNotEmpty()) put(tag, defaultTargets)
+                        }
+                        r.copy(tags = updatedTags, tagTargets = updatedTargets)
+                    }
                 } else {
                     r
                 }
             }
             t.copy(rounds = rounds)
         }
+    }
+
+    fun setRoundTagTargets(roundId: String, rawTag: String, targetPlayerIds: List<String>) {
+        val tag = normalizeMatchTag(rawTag)
+        updateActive { t ->
+            val rounds = t.rounds.map { r ->
+                if (r.id == roundId) {
+                    val updatedTags = if (r.tags.any { normalizeMatchTag(it) == tag }) r.tags else r.tags + tag
+                    val updatedTargets = r.tagTargets.toMutableMap().apply {
+                        if (targetPlayerIds.isEmpty()) remove(tag) else put(tag, targetPlayerIds.distinct())
+                    }
+                    r.copy(tags = updatedTags, tagTargets = updatedTargets)
+                } else {
+                    r
+                }
+            }
+            t.copy(rounds = rounds)
+        }
+    }
+
+    private fun defaultCandidatesForTag(round: RoundMatch, tag: String): List<String> {
+        val allActive = (round.teamA + round.teamB + round.teamC).distinct()
+        val wt = round.winnerTeam ?: return round.teamA.ifEmpty { allActive.take(2) }
+        val winners = when (wt) {
+            0 -> round.teamA
+            1 -> round.teamB
+            2 -> round.teamC
+            else -> emptyList()
+        }
+        val losers = allActive.filter { it !in winners }
+        return if (tag in NEGATIVE_MATCH_TAGS && losers.isNotEmpty()) losers else winners
+    }
+
+    // ---- Manual Achievements (Multi-select: 1 player, BOTH, or multiple) ----
+
+    fun setManualAchievementPlayers(achievementId: String, selectedNames: List<String>) {
+        val def = AchievementsEngine.DEF_BY_ID[achievementId] ?: return
+        val cleanByKey = linkedMapOf<String, String>()
+        selectedNames.forEach { raw ->
+            val clean = raw.trim()
+            val key = clean.lowercase()
+            if (key.isNotEmpty()) cleanByKey[key] = clean
+        }
+        val now = System.currentTimeMillis()
+        updateAndPersist { state ->
+            val retained = state.manualAchievements.filterNot { it.achievementId == achievementId }
+            val existingByKey = state.manualAchievements
+                .filter { it.achievementId == achievementId }
+                .associateBy { it.playerKey }
+            val updated = cleanByKey.map { (key, displayName) ->
+                existingByKey[key]?.copy(playerName = displayName)
+                    ?: ManualAchievementAward(
+                        achievementId = achievementId,
+                        playerKey = key,
+                        playerName = displayName,
+                        awardedAtMillis = now
+                    )
+            }
+            state.copy(manualAchievements = (updated + retained).sortedByDescending { it.awardedAtMillis })
+        }
+        val msg = if (cleanByKey.isEmpty()) {
+            "Cleared ${def.title}"
+        } else {
+            "Awarded ${def.title} (${cleanByKey.size})"
+        }
+        notify(msg)
     }
 
     /**
@@ -487,7 +596,7 @@ class LeagueViewModel(application: Application) : AndroidViewModel(application) 
                 selectedTab = AppTab.PLAY
             )
         }
-        notify("Rematch started with fresh shuffles & breakers!")
+        notify("Rematch started with fresh shuffles & breakers")
     }
 
     // ---- In-App Update Checker ----
@@ -695,7 +804,7 @@ class LeagueViewModel(application: Application) : AndroidViewModel(application) 
             )
         }
         if (archived) {
-            notify(if (startFresh) "Tournament saved to History. Ready for a new one!" else "Snapshot saved to History.")
+            notify(if (startFresh) "Tournament saved to History. Ready for a new one" else "Snapshot saved to History")
         }
     }
 
@@ -829,7 +938,8 @@ class LeagueViewModel(application: Application) : AndroidViewModel(application) 
             setupDraft = s.setupDraft,
             activeTournament = s.activeTournament,
             leaderboard = s.leaderboard,
-            history = s.history
+            history = s.history,
+            manualAchievements = s.manualAchievements
         )
         return storage.encodeBackup(data)
     }
@@ -851,7 +961,8 @@ class LeagueViewModel(application: Application) : AndroidViewModel(application) 
                         activeTournament = fixedActive,
                         standings = standings,
                         leaderboard = TournamentEngine.sortLeaderboard(data.leaderboard),
-                        history = data.history.sortedByDescending { it.dateMillis }
+                        history = data.history.sortedByDescending { it.dateMillis },
+                        manualAchievements = data.manualAchievements
                     )
                 }
                 notify("Imported ${data.leaderboard.size} player(s) & ${data.history.size} tournament(s)")

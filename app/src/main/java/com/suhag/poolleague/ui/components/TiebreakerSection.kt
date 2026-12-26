@@ -18,8 +18,8 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.Undo
 import androidx.compose.material.icons.outlined.SwapHoriz
-import androidx.compose.material.icons.outlined.Undo
 import androidx.compose.material.icons.outlined.WarningAmber
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -68,7 +68,7 @@ fun TiebreakerSectionCard(
         modifier = modifier,
         containerColor = if (hasPending) c.goldSoft else c.card,
         borderColor = if (hasPending) c.goldBorder else c.cardBorderStrong,
-        borderWidth = if (hasPending) 1.3.dp else 1.dp
+        borderWidth = if (hasPending) 1.5.dp else 1.dp
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -77,7 +77,7 @@ fun TiebreakerSectionCard(
         ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(7.dp)
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 if (hasPending) {
                     Icon(
@@ -96,7 +96,7 @@ fun TiebreakerSectionCard(
             if (hasPending && onSkipManualSeed != null) {
                 TextButton(
                     onClick = onSkipManualSeed,
-                    contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp)
+                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp)
                 ) {
                     Text(
                         text = "SKIP / MANUAL",
@@ -118,8 +118,8 @@ fun TiebreakerSectionCard(
             color = c.textSecondary
         )
 
-        Spacer(Modifier.height(10.dp))
-        Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
+        Spacer(Modifier.height(12.dp))
+        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
             matchups.forEach { tb ->
                 val nameA = playersById[tb.playerAId]?.name ?: "?"
                 val nameB = playersById[tb.playerBId]?.name ?: "?"
@@ -127,7 +127,7 @@ fun TiebreakerSectionCard(
                 val ballB = ballNumberById[tb.playerBId]
                 val isResolved = tb.winnerId != null
 
-                Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically,
@@ -147,7 +147,7 @@ fun TiebreakerSectionCard(
                                         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                         onPickWinner(tb.playerAId, tb.playerBId, otherWinner, tb.reason)
                                     },
-                                    modifier = Modifier.size(26.dp)
+                                    modifier = Modifier.size(40.dp)
                                 ) {
                                     Icon(
                                         Icons.Outlined.SwapHoriz,
@@ -162,13 +162,13 @@ fun TiebreakerSectionCard(
                                         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                         onClearWinner(tb.playerAId, tb.playerBId)
                                     },
-                                    modifier = Modifier.size(26.dp)
+                                    modifier = Modifier.size(40.dp)
                                 ) {
                                     Icon(
-                                        Icons.Outlined.Undo,
+                                        Icons.AutoMirrored.Outlined.Undo,
                                         contentDescription = "Undo tiebreaker",
                                         tint = c.textMuted,
-                                        modifier = Modifier.size(15.dp)
+                                        modifier = Modifier.size(16.dp)
                                     )
                                 }
                             }
@@ -195,14 +195,14 @@ fun TiebreakerSectionCard(
                         )
                         Box(
                             modifier = Modifier
-                                .size(24.dp)
+                                .size(28.dp)
                                 .clip(CircleShape)
                                 .background(c.cardRaised),
                             contentAlignment = Alignment.Center
                         ) {
                             Text(
                                 text = "VS",
-                                style = MaterialTheme.typography.labelSmall.copy(fontSize = 8.5.sp),
+                                style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp, letterSpacing = 0.sp),
                                 color = c.textMuted
                             )
                         }
@@ -255,25 +255,25 @@ private fun TiebreakerPlayerButton(
 
     Surface(
         modifier = modifier,
-        shape = RoundedCornerShape(10.dp),
+        shape = RoundedCornerShape(8.dp),
         color = bg,
-        border = BorderStroke(if (isWinner) 1.6.dp else 1.dp, border),
+        border = BorderStroke(if (isWinner) 1.5.dp else 1.dp, border),
         onClick = onClick
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 10.dp, vertical = 10.dp),
+                .padding(horizontal = 12.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.Center
         ) {
             ballNumber?.let {
                 PoolBallAvatar(ballNumber = it, sizeDp = 18)
-                Spacer(Modifier.width(6.dp))
+                Spacer(Modifier.width(8.dp))
             }
             Text(
                 text = name,
-                style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold),
+                style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
                 color = if (isLoser) c.textMuted else c.textPrimary,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -281,12 +281,12 @@ private fun TiebreakerPlayerButton(
                 modifier = Modifier.weight(1f, fill = false)
             )
             if (isWinner) {
-                Spacer(Modifier.width(5.dp))
+                Spacer(Modifier.width(4.dp))
                 Text(
                     text = "+1W",
-                    style = MaterialTheme.typography.labelSmall.tabular().copy(fontSize = 8.5.sp),
+                    style = MaterialTheme.typography.labelSmall.tabular().copy(fontSize = 11.sp, letterSpacing = 0.2.sp),
                     color = c.accent,
-                    fontWeight = FontWeight.Black
+                    fontWeight = FontWeight.Bold
                 )
             }
         }

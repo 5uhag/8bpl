@@ -129,9 +129,9 @@ fun BracketScreen(
                     Button(
                         onClick = onGoToPlay,
                         colors = ButtonDefaults.buttonColors(containerColor = primaryAccent, contentColor = c.onAccent),
-                        shape = RoundedCornerShape(10.dp)
+                        shape = RoundedCornerShape(8.dp)
                     ) {
-                        Text("GO TO PLAY", fontWeight = FontWeight.Black)
+                        Text("GO TO PLAY", fontWeight = FontWeight.Bold)
                     }
                 }
             }
@@ -276,18 +276,18 @@ private fun PrePlayoffSeedingView(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(10.dp))
+                            .clip(RoundedCornerShape(8.dp))
                             .background(if (isElim) c.dangerSoft.copy(alpha = 0.6f) else c.inputBg)
                             .padding(horizontal = 8.dp, vertical = 8.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        RankCircle(rank = idx + 1, sizeDp = 25)
+                        RankCircle(rank = idx + 1, sizeDp = 24)
                         PoolBallAvatar(ballNumber = ballById[pid] ?: (idx + 1), sizeDp = 20)
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
                                 text = row.playerName,
-                                style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold),
+                                style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
                                 color = if (isElim) c.textSecondary else c.textPrimary
                             )
                             Text(
@@ -308,7 +308,7 @@ private fun PrePlayoffSeedingView(
                         IconButton(
                             onClick = { moveUp(idx) },
                             enabled = idx > 0,
-                            modifier = Modifier.size(30.dp)
+                            modifier = Modifier.size(40.dp)
                         ) {
                             Icon(
                                 Icons.Outlined.ArrowUpward,
@@ -320,7 +320,7 @@ private fun PrePlayoffSeedingView(
                         IconButton(
                             onClick = { moveDown(idx) },
                             enabled = idx < orderedIds.lastIndex,
-                            modifier = Modifier.size(30.dp)
+                            modifier = Modifier.size(40.dp)
                         ) {
                             Icon(
                                 Icons.Outlined.ArrowDownward,
@@ -331,16 +331,16 @@ private fun PrePlayoffSeedingView(
                         }
                     }
                     if (idx == 3 && orderedIds.size > 4) {
-                        Spacer(Modifier.height(6.dp))
+                        Spacer(Modifier.height(8.dp))
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .height(1.dp)
                                 .background(c.danger.copy(alpha = 0.5f))
                         )
-                        Spacer(Modifier.height(6.dp))
+                        Spacer(Modifier.height(8.dp))
                     } else if (idx < orderedIds.lastIndex) {
-                        Spacer(Modifier.height(6.dp))
+                        Spacer(Modifier.height(8.dp))
                     }
                 }
             }
@@ -370,10 +370,10 @@ private fun PrePlayoffSeedingView(
                 colors = ButtonDefaults.buttonColors(containerColor = primaryAccent, contentColor = c.onAccent)
             ) {
                 Icon(Icons.Outlined.PlayArrow, contentDescription = null, modifier = Modifier.size(20.dp))
-                Spacer(Modifier.width(6.dp))
+                Spacer(Modifier.width(8.dp))
                 Text(
                     text = if (hasPendingTb) "LAUNCH TOP 4 ANYWAY" else "LAUNCH TOP 4 PLAYOFFS",
-                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Black)
+                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold)
                 )
             }
         }
@@ -434,7 +434,7 @@ private fun ActiveBracketView(
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 32.dp),
-        verticalArrangement = Arrangement.spacedBy(6.dp)
+        verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         // Rich Champion Celebration Card
         if (bracket.isComplete && championName != null) {
@@ -443,7 +443,7 @@ private fun ActiveBracketView(
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(16.dp),
                     color = c.goldSoft,
-                    border = BorderStroke(1.8.dp, c.gold),
+                    border = BorderStroke(1.5.dp, c.gold),
                     shadowElevation = 0.dp
                 ) {
                     Box {
@@ -474,20 +474,20 @@ private fun ActiveBracketView(
                             ) {
                                 Box(
                                     modifier = Modifier
-                                        .size(58.dp)
+                                        .size(56.dp)
                                         .clip(CircleShape)
                                         .background(
                                             Brush.linearGradient(
-                                                listOf(Color(0xFFF7DB88), c.gold, Color(0xFFB58922))
+                                                listOf(c.goldHighlight, c.gold, c.goldDeep)
                                             )
                                         )
-                                        .border(2.dp, Color(0xFFFFEBA8), CircleShape),
+                                        .border(2.dp, c.goldRim, CircleShape),
                                     contentAlignment = Alignment.Center
                                 ) {
                                     Icon(
                                         Icons.Outlined.EmojiEvents,
                                         contentDescription = null,
-                                        tint = Color(0xFF1A1204),
+                                        tint = c.onGold,
                                         modifier = Modifier.size(32.dp)
                                     )
                                 }
@@ -522,21 +522,21 @@ private fun ActiveBracketView(
                                     rank = 2,
                                     totalPlayers = tournament.players.size,
                                     name = runnerUpName ?: "—",
-                                    color = if (c.isDark) Color(0xFFC8C8C8) else Color(0xFF7A7A7A),
+                                    color = c.podiumSilver,
                                     modifier = Modifier.weight(1f)
                                 )
                                 PodiumChip(
                                     rank = 3,
                                     totalPlayers = tournament.players.size,
                                     name = thirdName ?: "—",
-                                    color = if (c.isDark) Color(0xFFCD7F32) else Color(0xFFA86420),
+                                    color = c.podiumBronze,
                                     modifier = Modifier.weight(1f)
                                 )
                                 PodiumChip(
                                     rank = 4,
                                     totalPlayers = tournament.players.size,
                                     name = fourthName ?: "—",
-                                    color = if (c.isDark) Color(0xFF8AA4B8) else Color(0xFF557185),
+                                    color = c.bucket,
                                     modifier = Modifier.weight(1f)
                                 )
                             }
@@ -557,7 +557,7 @@ private fun ActiveBracketView(
                                         singleLine = true,
                                         modifier = Modifier.weight(1f),
                                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                                        shape = RoundedCornerShape(10.dp),
+                                        shape = RoundedCornerShape(8.dp),
                                         colors = poolTextFieldColors(),
                                         textStyle = MaterialTheme.typography.bodyMedium.tabular()
                                     )
@@ -568,12 +568,12 @@ private fun ActiveBracketView(
                                         singleLine = true,
                                         modifier = Modifier.weight(1f),
                                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                                        shape = RoundedCornerShape(10.dp),
+                                        shape = RoundedCornerShape(8.dp),
                                         colors = poolTextFieldColors(),
                                         textStyle = MaterialTheme.typography.bodyMedium.tabular()
                                     )
                                 }
-                                Spacer(Modifier.height(10.dp))
+                                Spacer(Modifier.height(12.dp))
                                 Button(
                                     onClick = {
                                         haptic.performHapticFeedback(HapticFeedbackType.LongPress)
@@ -584,17 +584,17 @@ private fun ActiveBracketView(
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .height(48.dp),
-                                    shape = RoundedCornerShape(10.dp),
+                                    shape = RoundedCornerShape(8.dp),
                                     colors = ButtonDefaults.buttonColors(
                                         containerColor = c.gold,
-                                        contentColor = Color(0xFF1A1204)
+                                        contentColor = c.onGold
                                     )
                                 ) {
                                     Icon(Icons.Outlined.EmojiEvents, contentDescription = null, modifier = Modifier.size(18.dp))
                                     Spacer(Modifier.width(8.dp))
                                     Text(
                                         "AWARD TROPHY & SAVE",
-                                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Black)
+                                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold)
                                     )
                                 }
                             } else {
@@ -616,7 +616,7 @@ private fun ActiveBracketView(
                                 }
                             }
 
-                            Spacer(Modifier.height(10.dp))
+                            Spacer(Modifier.height(12.dp))
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -624,12 +624,12 @@ private fun ActiveBracketView(
                                 OutlinedButton(
                                     onClick = onShareStandings,
                                     modifier = Modifier.weight(1f),
-                                    shape = RoundedCornerShape(10.dp),
+                                    shape = RoundedCornerShape(8.dp),
                                     border = BorderStroke(1.dp, c.goldBorder),
                                     contentPadding = PaddingValues(vertical = 8.dp)
                                 ) {
                                     Icon(Icons.Outlined.Share, contentDescription = null, tint = c.gold, modifier = Modifier.size(16.dp))
-                                    Spacer(Modifier.width(5.dp))
+                                    Spacer(Modifier.width(4.dp))
                                     Text("SHARE", style = MaterialTheme.typography.labelSmall, color = c.textPrimary)
                                 }
                                 OutlinedButton(
@@ -638,12 +638,12 @@ private fun ActiveBracketView(
                                         onStartRematch()
                                     },
                                     modifier = Modifier.weight(1f),
-                                    shape = RoundedCornerShape(10.dp),
+                                    shape = RoundedCornerShape(8.dp),
                                     border = BorderStroke(1.dp, c.cardBorderStrong),
                                     contentPadding = PaddingValues(vertical = 8.dp)
                                 ) {
                                     Icon(Icons.Outlined.Replay, contentDescription = null, tint = primaryAccent, modifier = Modifier.size(16.dp))
-                                    Spacer(Modifier.width(5.dp))
+                                    Spacer(Modifier.width(4.dp))
                                     Text("START REMATCH", style = MaterialTheme.typography.labelSmall, color = primaryAccent)
                                 }
                             }
@@ -776,7 +776,7 @@ private fun ActiveBracketView(
             PlayoffMatchCard(
                 badge = "GRAND FINAL",
                 outcomePill = "CUP MATCH",
-                outcomeColor = Color(0xFF1A1204),
+                outcomeColor = c.onGold,
                 outcomeBg = c.gold,
                 subtitle = "Qualifier 1 Winner vs Qualifier 2 Winner",
                 match = bracket.grandFinal,
@@ -809,7 +809,7 @@ private fun ActiveBracketView(
                                     .fillMaxWidth()
                                     .clip(RoundedCornerShape(8.dp))
                                     .background(c.inputBg)
-                                    .padding(horizontal = 10.dp, vertical = 7.dp),
+                                    .padding(horizontal = 12.dp, vertical = 8.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.SpaceBetween
                             ) {
@@ -868,7 +868,7 @@ private fun PodiumChip(
             .clip(RoundedCornerShape(8.dp))
             .background(c.card.copy(alpha = if (c.isDark) 0.78f else 0.94f))
             .border(1.dp, color.copy(alpha = 0.55f), RoundedCornerShape(8.dp))
-            .padding(horizontal = 6.dp, vertical = 8.dp),
+            .padding(horizontal = 8.dp, vertical = 8.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(4.dp)
     ) {
@@ -977,10 +977,10 @@ private fun PlayoffMatchCard(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 StatusBadge(
                     text = badge,
-                    textColor = if (isFinal) Color(0xFF1A1204) else accentColor,
+                    textColor = if (isFinal) c.onGold else accentColor,
                     bgColor = if (isFinal) c.gold else accentColor.copy(alpha = if (c.isDark) 0.16f else 0.12f)
                 )
                 StatusBadge(
@@ -1019,12 +1019,12 @@ private fun PlayoffMatchCard(
             )
             Box(
                 modifier = Modifier
-                    .size(24.dp)
+                    .size(28.dp)
                     .clip(CircleShape)
                     .background(c.cardRaised),
                 contentAlignment = Alignment.Center
             ) {
-                Text("VS", style = MaterialTheme.typography.labelSmall.copy(fontSize = 8.5.sp), color = c.textMuted)
+                Text("VS", style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp, letterSpacing = 0.sp), color = c.textMuted)
             }
             PlayoffPlayerSlot(
                 seedTag = labelB,
@@ -1081,15 +1081,15 @@ private fun PlayoffPlayerSlot(
     Surface(
         modifier = modifier,
         enabled = enabled,
-        shape = RoundedCornerShape(10.dp),
+        shape = RoundedCornerShape(8.dp),
         color = bg,
-        border = BorderStroke(if (isWinner) 1.6.dp else 1.dp, border),
+        border = BorderStroke(if (isWinner) 1.5.dp else 1.dp, border),
         onClick = onClick
     ) {
         Column(
-            modifier = Modifier.padding(horizontal = 10.dp, vertical = 11.dp),
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 12.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(5.dp)
+            verticalArrangement = Arrangement.spacedBy(4.dp)
         ) {
             Text(
                 text = when {
@@ -1179,9 +1179,9 @@ private fun ReseedDialog(
                                 }
                             },
                             enabled = idx > 0,
-                            modifier = Modifier.size(26.dp)
+                            modifier = Modifier.size(40.dp)
                         ) {
-                            Icon(Icons.Outlined.ArrowUpward, contentDescription = null, tint = if (idx > 0) primaryAccent else c.textMuted.copy(0.3f), modifier = Modifier.size(14.dp))
+                            Icon(Icons.Outlined.ArrowUpward, contentDescription = null, tint = if (idx > 0) primaryAccent else c.textMuted.copy(0.3f), modifier = Modifier.size(16.dp))
                         }
                         IconButton(
                             onClick = {
@@ -1192,9 +1192,9 @@ private fun ReseedDialog(
                                 }
                             },
                             enabled = idx < ordered.lastIndex,
-                            modifier = Modifier.size(26.dp)
+                            modifier = Modifier.size(40.dp)
                         ) {
-                            Icon(Icons.Outlined.ArrowDownward, contentDescription = null, tint = if (idx < ordered.lastIndex) primaryAccent else c.textMuted.copy(0.3f), modifier = Modifier.size(14.dp))
+                            Icon(Icons.Outlined.ArrowDownward, contentDescription = null, tint = if (idx < ordered.lastIndex) primaryAccent else c.textMuted.copy(0.3f), modifier = Modifier.size(16.dp))
                         }
                     }
                 }
@@ -1203,9 +1203,10 @@ private fun ReseedDialog(
         confirmButton = {
             Button(
                 onClick = { onApply(ordered.take(4)) },
-                colors = ButtonDefaults.buttonColors(containerColor = primaryAccent, contentColor = c.onAccent)
+                colors = ButtonDefaults.buttonColors(containerColor = primaryAccent, contentColor = c.onAccent),
+                shape = RoundedCornerShape(8.dp)
             ) {
-                Text("APPLY SEEDS", fontWeight = FontWeight.Black)
+                Text("APPLY SEEDS", fontWeight = FontWeight.Bold)
             }
         },
         dismissButton = {

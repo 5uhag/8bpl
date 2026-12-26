@@ -49,6 +49,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import com.suhag.poolleague.data.H2HComparison
 import com.suhag.poolleague.data.PairStat
+import com.suhag.poolleague.data.PlayerAchievementSummary
 import com.suhag.poolleague.data.PlayerChemistry
 import com.suhag.poolleague.ui.theme.PoolTheme
 import com.suhag.poolleague.ui.theme.tabular
@@ -66,36 +67,36 @@ fun StreakBadge(
     when {
         streak >= 3 -> Box(
             modifier = modifier
-                .clip(RoundedCornerShape(5.dp))
+                .clip(RoundedCornerShape(4.dp))
                 .background(c.goldSoft)
-                .border(1.dp, c.goldBorder.copy(alpha = 0.55f), RoundedCornerShape(5.dp))
-                .padding(horizontal = 5.dp, vertical = 1.dp)
+                .border(1.dp, c.goldBorder.copy(alpha = 0.55f), RoundedCornerShape(4.dp))
+                .padding(horizontal = 6.dp, vertical = 2.dp)
         ) {
             Text(
                 text = "🔥$streak",
                 style = MaterialTheme.typography.labelSmall.tabular().copy(
-                    fontSize = 9.5.sp,
+                    fontSize = 11.sp,
                     letterSpacing = 0.sp
                 ),
                 color = c.gold,
-                fontWeight = FontWeight.Black
+                fontWeight = FontWeight.SemiBold
             )
         }
         streak <= -3 -> Box(
             modifier = modifier
-                .clip(RoundedCornerShape(5.dp))
+                .clip(RoundedCornerShape(4.dp))
                 .background(c.cardRaised)
-                .border(1.dp, c.cardBorderStrong, RoundedCornerShape(5.dp))
-                .padding(horizontal = 5.dp, vertical = 1.dp)
+                .border(1.dp, c.cardBorderStrong, RoundedCornerShape(4.dp))
+                .padding(horizontal = 6.dp, vertical = 2.dp)
         ) {
             Text(
                 text = "❄️${-streak}",
                 style = MaterialTheme.typography.labelSmall.tabular().copy(
-                    fontSize = 9.5.sp,
+                    fontSize = 11.sp,
                     letterSpacing = 0.sp
                 ),
                 color = c.textSecondary,
-                fontWeight = FontWeight.Black
+                fontWeight = FontWeight.SemiBold
             )
         }
     }
@@ -115,6 +116,7 @@ fun PlayerChemistrySheet(
     chemistry: PlayerChemistry,
     ballNumberById: Map<String, Int>,
     isCareerView: Boolean = false,
+    achievementSummary: PlayerAchievementSummary? = null,
     onDismiss: () -> Unit
 ) {
     val c = PoolTheme.colors
@@ -128,7 +130,7 @@ fun PlayerChemistrySheet(
         dragHandle = {
             Box(
                 modifier = Modifier
-                    .padding(top = 10.dp, bottom = 6.dp)
+                    .padding(top = 12.dp, bottom = 8.dp)
                     .size(width = 36.dp, height = 4.dp)
                     .clip(RoundedCornerShape(2.dp))
                     .background(c.cardBorderStrong)
@@ -139,7 +141,7 @@ fun PlayerChemistrySheet(
             modifier = Modifier
                 .fillMaxWidth()
                 .verticalScroll(rememberScrollState())
-                .padding(start = 18.dp, end = 18.dp, bottom = 28.dp),
+                .padding(start = 16.dp, end = 16.dp, bottom = 28.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             // Header
@@ -150,7 +152,7 @@ fun PlayerChemistrySheet(
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
                     modifier = Modifier.weight(1f)
                 ) {
                     PoolBallAvatar(
@@ -160,7 +162,7 @@ fun PlayerChemistrySheet(
                     Column {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             Text(
                                 text = chemistry.playerName,
@@ -189,10 +191,10 @@ fun PlayerChemistrySheet(
                             style = MaterialTheme.typography.headlineSmall.tabular(),
                             color = c.gold
                         )
-                        Text("WIN%", style = MaterialTheme.typography.labelSmall.copy(fontSize = 8.5.sp), color = c.textMuted)
+                        Text("WIN%", style = MaterialTheme.typography.labelSmall, color = c.textMuted)
                     }
-                    IconButton(onClick = onDismiss, modifier = Modifier.size(30.dp)) {
-                        Icon(Icons.Outlined.Close, contentDescription = "Close", tint = c.textSecondary)
+                    IconButton(onClick = onDismiss, modifier = Modifier.size(40.dp)) {
+                        Icon(Icons.Outlined.Close, contentDescription = "Close", tint = c.textSecondary, modifier = Modifier.size(18.dp))
                     }
                 }
             }
@@ -204,6 +206,27 @@ fun PlayerChemistrySheet(
                 showZeros = true,
                 iconSizeDp = 17
             )
+
+            // Unlocked Auto & Manual Achievement counts
+            achievementSummary?.let { summary ->
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    StatusBadge(
+                        text = "AUTO: ${summary.autoCount}",
+                        textColor = c.gold,
+                        bgColor = c.goldSoft,
+                        borderColor = c.goldBorder.copy(alpha = 0.45f)
+                    )
+                    StatusBadge(
+                        text = "MANUAL: ${summary.manualCount}",
+                        textColor = c.textPrimary,
+                        bgColor = c.cardRaised,
+                        borderColor = c.cardBorderStrong
+                    )
+                }
+            }
 
             // 2x2 Career Stats Grid
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -247,7 +270,7 @@ fun PlayerChemistrySheet(
             SectionHeader("Rivalries & Chemistry")
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(7.dp)
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 RivalryTile(
                     title = "BEST DUO",
@@ -282,13 +305,13 @@ fun PlayerChemistrySheet(
                     color = c.inputBg,
                     border = BorderStroke(1.dp, c.cardBorder)
                 ) {
-                    Column(modifier = Modifier.padding(10.dp)) {
+                    Column(modifier = Modifier.padding(12.dp)) {
                         chemistry.partnerBreakdown.forEachIndexed { idx, ps ->
                             H2HRow(
                                 ps,
                                 ballNumberById[ps.otherPlayerId] ?: (kotlin.math.abs(ps.otherPlayerName.hashCode()) % 8 + 1)
                             )
-                            if (idx < chemistry.partnerBreakdown.lastIndex) SubtleDivider(Modifier.padding(vertical = 6.dp))
+                            if (idx < chemistry.partnerBreakdown.lastIndex) SubtleDivider(Modifier.padding(vertical = 8.dp))
                         }
                     }
                 }
@@ -301,13 +324,13 @@ fun PlayerChemistrySheet(
                     color = c.inputBg,
                     border = BorderStroke(1.dp, c.cardBorder)
                 ) {
-                    Column(modifier = Modifier.padding(10.dp)) {
+                    Column(modifier = Modifier.padding(12.dp)) {
                         chemistry.opponentBreakdown.forEachIndexed { idx, ps ->
                             H2HRow(
                                 ps,
                                 ballNumberById[ps.otherPlayerId] ?: (kotlin.math.abs(ps.otherPlayerName.hashCode()) % 8 + 1)
                             )
-                            if (idx < chemistry.opponentBreakdown.lastIndex) SubtleDivider(Modifier.padding(vertical = 6.dp))
+                            if (idx < chemistry.opponentBreakdown.lastIndex) SubtleDivider(Modifier.padding(vertical = 8.dp))
                         }
                     }
                 }
@@ -334,15 +357,15 @@ private fun ChemistryKpi(
     val c = PoolTheme.colors
     Column(
         modifier = modifier
-            .clip(RoundedCornerShape(10.dp))
+            .clip(RoundedCornerShape(8.dp))
             .background(c.inputBg)
-            .border(1.dp, c.cardBorder, RoundedCornerShape(10.dp))
-            .padding(vertical = 10.dp, horizontal = 8.dp),
+            .border(1.dp, c.cardBorder, RoundedCornerShape(8.dp))
+            .padding(vertical = 12.dp, horizontal = 8.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        Text(label, style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp), color = c.textMuted)
-        Spacer(Modifier.height(3.dp))
-        Text(value, style = MaterialTheme.typography.titleMedium.tabular().copy(fontSize = 17.sp), color = color)
+        Text(label, style = MaterialTheme.typography.labelSmall, color = c.textMuted, maxLines = 1)
+        Spacer(Modifier.height(4.dp))
+        Text(value, style = MaterialTheme.typography.titleMedium.tabular().copy(fontSize = 16.sp), color = color)
     }
 }
 
@@ -358,24 +381,25 @@ private fun RivalryTile(
     val c = PoolTheme.colors
     Column(
         modifier = modifier
-            .clip(RoundedCornerShape(11.dp))
+            .clip(RoundedCornerShape(8.dp))
             .background(c.cardRaised)
-            .border(1.dp, accent.copy(alpha = if (stat != null) 0.55f else 0.25f), RoundedCornerShape(11.dp))
-            .padding(horizontal = 8.dp, vertical = 9.dp),
+            .border(1.dp, accent.copy(alpha = if (stat != null) 0.55f else 0.25f), RoundedCornerShape(8.dp))
+            .padding(horizontal = 8.dp, vertical = 8.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(4.dp)
     ) {
         Text(
             text = title,
-            style = MaterialTheme.typography.labelSmall.copy(fontSize = 8.5.sp),
+            style = MaterialTheme.typography.labelSmall,
             color = accent,
-            maxLines = 1
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
         )
         if (stat != null) {
             ballNumber?.let { PoolBallAvatar(ballNumber = it, sizeDp = 18) }
             Text(
                 text = stat.otherPlayerName,
-                style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Bold),
+                style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold),
                 color = c.textPrimary,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -383,7 +407,7 @@ private fun RivalryTile(
             )
             Text(
                 text = "${stat.wins}–${stat.losses} • ${formatWinPct(stat.winPct)}",
-                style = MaterialTheme.typography.labelSmall.tabular().copy(fontSize = 8.5.sp),
+                style = MaterialTheme.typography.labelSmall.tabular(),
                 color = c.textSecondary,
                 maxLines = 1
             )
@@ -391,7 +415,7 @@ private fun RivalryTile(
             Spacer(Modifier.height(4.dp))
             Text(
                 text = emptyText,
-                style = MaterialTheme.typography.bodySmall.copy(fontSize = 10.5.sp, fontWeight = FontWeight.SemiBold),
+                style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.sp, fontWeight = FontWeight.Medium),
                 color = c.textMuted,
                 textAlign = TextAlign.Center,
                 maxLines = 2
@@ -470,7 +494,7 @@ fun H2HCompareDialog(
             border = BorderStroke(1.dp, c.cardBorderStrong)
         ) {
             Column(
-                modifier = Modifier.padding(18.dp),
+                modifier = Modifier.padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 Row(
@@ -478,8 +502,8 @@ fun H2HCompareDialog(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text("H2H COMPARE", style = MaterialTheme.typography.titleMedium.copy(letterSpacing = 1.sp), color = c.gold)
-                    IconButton(onClick = onDismiss, modifier = Modifier.size(28.dp)) {
+                    Text("H2H COMPARE", style = MaterialTheme.typography.titleMedium.copy(letterSpacing = 0.5.sp), color = c.gold)
+                    IconButton(onClick = onDismiss, modifier = Modifier.size(40.dp)) {
                         Icon(Icons.Outlined.Close, contentDescription = "Close", tint = c.textSecondary, modifier = Modifier.size(18.dp))
                     }
                 }
@@ -488,7 +512,7 @@ fun H2HCompareDialog(
                 Text("PLAYER A", style = MaterialTheme.typography.labelSmall, color = c.textMuted)
                 Row(
                     modifier = Modifier.horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     playerNames.forEach { name ->
                         val selected = name == playerA
@@ -504,8 +528,8 @@ fun H2HCompareDialog(
                             Text(
                                 text = name,
                                 style = MaterialTheme.typography.labelSmall,
-                                color = if (selected) Color(0xFF0A0A0A) else c.textPrimary,
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                                color = if (selected) c.onGold else c.textPrimary,
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
                             )
                         }
                     }
@@ -515,7 +539,7 @@ fun H2HCompareDialog(
                 Text("PLAYER B", style = MaterialTheme.typography.labelSmall, color = c.textMuted)
                 Row(
                     modifier = Modifier.horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     playerNames.forEach { name ->
                         val selected = name == playerB
@@ -532,7 +556,7 @@ fun H2HCompareDialog(
                                 text = name,
                                 style = MaterialTheme.typography.labelSmall,
                                 color = if (selected) c.onAccent else c.textPrimary,
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
                             )
                         }
                     }
@@ -571,8 +595,8 @@ fun H2HCompareDialog(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(10.dp)
-                            .clip(RoundedCornerShape(5.dp))
+                            .height(8.dp)
+                            .clip(RoundedCornerShape(4.dp))
                             .background(c.inputBg)
                     ) {
                         if (total > 0) {
@@ -595,10 +619,10 @@ fun H2HCompareDialog(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(10.dp))
+                            .clip(RoundedCornerShape(8.dp))
                             .background(c.inputBg)
-                            .border(1.dp, c.cardBorder, RoundedCornerShape(10.dp))
-                            .padding(horizontal = 12.dp, vertical = 9.dp),
+                            .border(1.dp, c.cardBorder, RoundedCornerShape(8.dp))
+                            .padding(horizontal = 12.dp, vertical = 8.dp),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
@@ -609,33 +633,33 @@ fun H2HCompareDialog(
                             } else {
                                 "Never paired"
                             },
-                            style = MaterialTheme.typography.bodySmall.tabular().copy(fontWeight = FontWeight.Bold),
+                            style = MaterialTheme.typography.bodySmall.tabular().copy(fontWeight = FontWeight.SemiBold),
                             color = c.textPrimary
                         )
                     }
 
                     // Recent Form Dots (from Player A's perspective)
                     if (comp.recentFormA.isNotEmpty()) {
-                        Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             Text(
                                 text = "RECENT FORM (${comp.playerAName.uppercase()})",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = c.textMuted
                             )
-                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 comp.recentFormA.forEach { aWon ->
                                     Box(
                                         modifier = Modifier
-                                            .size(22.dp)
+                                            .size(24.dp)
                                             .clip(CircleShape)
                                             .background(if (aWon) c.gold else c.danger),
                                         contentAlignment = Alignment.Center
                                     ) {
                                         Text(
                                             text = if (aWon) "W" else "L",
-                                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
-                                            color = Color(0xFF0A0A0A),
-                                            fontWeight = FontWeight.Black
+                                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp),
+                                            color = c.onGold,
+                                            fontWeight = FontWeight.Bold
                                         )
                                     }
                                 }
@@ -678,7 +702,7 @@ fun RulesReferenceSheet(onDismiss: () -> Unit) {
         dragHandle = {
             Box(
                 modifier = Modifier
-                    .padding(top = 10.dp, bottom = 6.dp)
+                    .padding(top = 12.dp, bottom = 8.dp)
                     .size(width = 36.dp, height = 4.dp)
                     .clip(RoundedCornerShape(2.dp))
                     .background(c.cardBorderStrong)
@@ -689,8 +713,8 @@ fun RulesReferenceSheet(onDismiss: () -> Unit) {
             modifier = Modifier
                 .fillMaxWidth()
                 .verticalScroll(rememberScrollState())
-                .padding(start = 18.dp, end = 18.dp, bottom = 28.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
+                .padding(start = 16.dp, end = 16.dp, bottom = 28.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -701,8 +725,8 @@ fun RulesReferenceSheet(onDismiss: () -> Unit) {
                     Text("QUICK HOUSE RULES", style = MaterialTheme.typography.labelSmall, color = c.gold)
                     Text("8-Ball Pool Reference", style = MaterialTheme.typography.headlineSmall, color = c.textPrimary)
                 }
-                IconButton(onClick = onDismiss, modifier = Modifier.size(30.dp)) {
-                    Icon(Icons.Outlined.Close, contentDescription = "Close", tint = c.textSecondary)
+                IconButton(onClick = onDismiss, modifier = Modifier.size(40.dp)) {
+                    Icon(Icons.Outlined.Close, contentDescription = "Close", tint = c.textSecondary, modifier = Modifier.size(18.dp))
                 }
             }
 
