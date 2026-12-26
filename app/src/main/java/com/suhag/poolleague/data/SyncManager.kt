@@ -661,7 +661,21 @@ class SyncManager(
                     val base = if (rp > lp) remote.activeTournament else local.activeTournament
                     val other = if (base === remote.activeTournament) local.activeTournament else remote.activeTournament
                     val mergedTb = mergeTiebreakers(base.tiebreakerMatches, other.tiebreakerMatches)
-                    base.copy(tiebreakerMatches = mergedTb)
+                    val otherRoundsById = other.rounds.associateBy { it.id }
+                    val mergedRounds = base.rounds.map { r ->
+                        val o = otherRoundsById[r.id] ?: return@map r
+                        if (r.tags.isEmpty() && r.tagTargets.isEmpty() && (o.tags.isNotEmpty() || o.tagTargets.isNotEmpty())) {
+                            r.copy(tags = o.tags, tagTargets = o.tagTargets)
+                        } else {
+                            val combinedTags = (r.tags + o.tags).distinctBy { normalizeMatchTag(it) }
+                            val combinedTargets = LinkedHashMap<String, List<String>>().apply {
+                                putAll(o.tagTargets)
+                                putAll(r.tagTargets)
+                            }
+                            r.copy(tags = combinedTags, tagTargets = combinedTargets)
+                        }
+                    }
+                    base.copy(rounds = mergedRounds, tiebreakerMatches = mergedTb)
                 }
                 else -> {
                     if (remote.activeTournament.createdAtMillis > local.activeTournament.createdAtMillis) {
@@ -672,10 +686,21 @@ class SyncManager(
                 }
             }
 
+            // Union merge manual achievements by (achievementId, playerKey), keeping newest award timestamp
+            val mergedManualMap = linkedMapOf<Pair<String, String>, ManualAchievementAward>()
+            (local.manualAchievements + remote.manualAchievements).forEach { ma ->
+                val key = ma.achievementId to ma.playerKey.trim().lowercase()
+                val existing = mergedManualMap[key]
+                if (existing == null || ma.awardedAtMillis >= existing.awardedAtMillis) {
+                    mergedManualMap[key] = ma
+                }
+            }
+
             return local.copy(
                 activeTournament = mergedActive,
                 leaderboard = mergedLeaderboard,
-                history = mergedHistory
+                history = mergedHistory,
+                manualAchievements = mergedManualMap.values.sortedByDescending { it.awardedAtMillis }
             )
         }
 

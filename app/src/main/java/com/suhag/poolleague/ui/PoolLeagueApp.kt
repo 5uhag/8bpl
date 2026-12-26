@@ -38,7 +38,6 @@ import androidx.compose.material.icons.outlined.DarkMode
 import androidx.compose.material.icons.outlined.EmojiEvents
 import androidx.compose.material.icons.outlined.FileDownload
 import androidx.compose.material.icons.outlined.FileUpload
-import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Leaderboard
 import androidx.compose.material.icons.outlined.LightMode
@@ -47,6 +46,7 @@ import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material.icons.outlined.SportsEsports
 import androidx.compose.material.icons.outlined.SwapHoriz
 import androidx.compose.material.icons.outlined.SystemUpdate
+import androidx.compose.material.icons.outlined.WorkspacePremium
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -86,6 +86,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.suhag.poolleague.BuildConfig
 import com.suhag.poolleague.R
+import com.suhag.poolleague.data.AchievementsEngine
 import com.suhag.poolleague.data.AppTab
 import com.suhag.poolleague.data.PlayerChemistry
 import com.suhag.poolleague.data.ThemeMode
@@ -96,8 +97,8 @@ import com.suhag.poolleague.ui.components.PlayerChemistrySheet
 import com.suhag.poolleague.ui.components.RulesReferenceSheet
 import com.suhag.poolleague.ui.components.SyncSessionDialog
 import com.suhag.poolleague.ui.components.formatWinPct
+import com.suhag.poolleague.ui.screens.AchievementsScreen
 import com.suhag.poolleague.ui.screens.BracketScreen
-import com.suhag.poolleague.ui.screens.HistoryScreen
 import com.suhag.poolleague.ui.screens.LeaderboardScreen
 import com.suhag.poolleague.ui.screens.PlayScreen
 import com.suhag.poolleague.ui.theme.PoolTheme
@@ -312,29 +313,29 @@ fun PoolLeagueApp(
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(56.dp)
-                            .padding(start = 16.dp, end = 6.dp),
+                            .padding(start = 16.dp, end = 4.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(9.dp)
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             Image(
                                 painter = painterResource(id = R.drawable.ic_pool_badge),
                                 contentDescription = "8BPL",
-                                modifier = Modifier.size(34.dp)
+                                modifier = Modifier.size(32.dp)
                             )
                             Column {
                                 Row(
                                     verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                                 ) {
                                     Text(
                                         text = stringResource(R.string.app_name),
                                         style = MaterialTheme.typography.titleMedium.copy(
-                                            fontWeight = FontWeight.Black,
-                                            letterSpacing = 1.6.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            letterSpacing = 0.6.sp,
                                             fontSize = 16.sp
                                         ),
                                         color = c.textPrimary
@@ -342,7 +343,7 @@ fun PoolLeagueApp(
                                     if (syncState.isLinked) {
                                         Box(
                                             modifier = Modifier
-                                                .size(7.dp)
+                                                .size(8.dp)
                                                 .clip(CircleShape)
                                                 .background(c.gold)
                                         )
@@ -506,6 +507,7 @@ fun PoolLeagueApp(
                             onStartTournament = viewModel::startTournament,
                             onRecordWinner = viewModel::recordRoundWinner,
                             onToggleRoundTag = viewModel::toggleRoundTag,
+                            onSetRoundTagTargets = viewModel::setRoundTagTargets,
                             onUpdateRound = viewModel::updateRound,
                             onAddExtraRound = viewModel::addExtraRound,
                             onSetActiveRoundCount = viewModel::setActiveRoundCount,
@@ -542,6 +544,7 @@ fun PoolLeagueApp(
                             streaksByPlayerId = state.streaksByPlayerId,
                             chemistryByPlayerId = state.chemistryByPlayerId,
                             leaderboard = state.leaderboard,
+                            history = state.history,
                             earnedAwardsByPlayer = state.earnedAwardsByPlayer,
                             allTimeHistoryRows = state.allTimeHistoryRows,
                             defendingChampionName = TournamentEngine.defendingChampionName(state.history),
@@ -554,14 +557,25 @@ fun PoolLeagueApp(
                             onShareStandings = ::triggerShareStandings,
                             onAddPlayer = viewModel::addLeaderboardPlayer,
                             onUpdatePlayer = viewModel::updateLeaderboardPlayer,
-                            onDeletePlayer = viewModel::deleteLeaderboardPlayer
+                            onDeletePlayer = viewModel::deleteLeaderboardPlayer,
+                            onUpdateFinalPlacements = viewModel::updateHistoryFinalPlacements,
+                            onDeleteHistoryEntry = viewModel::deleteHistoryEntry
                         )
 
-                        AppTab.HISTORY -> HistoryScreen(
-                            history = state.history,
-                            onUpdateFinalPlacements = viewModel::updateHistoryFinalPlacements,
-                            onDeleteEntry = viewModel::deleteHistoryEntry
-                        )
+                        AppTab.ACHIEVEMENTS -> {
+                            val allNames = remember(state.activeTournament, state.leaderboard, state.allTimeHistoryRows) {
+                                linkedMapOf<String, String>().apply {
+                                    state.activeTournament?.players?.forEach { put(it.name.trim().lowercase(), it.name.trim()) }
+                                    state.leaderboard.forEach { putIfAbsent(it.name.trim().lowercase(), it.name.trim()) }
+                                    state.allTimeHistoryRows.forEach { putIfAbsent(it.normalizedKey, it.playerName) }
+                                }.values.toList()
+                            }
+                            AchievementsScreen(
+                                unlocksByAchievement = state.achievementUnlocks,
+                                allPlayerNames = allNames,
+                                onSaveManualPlayers = viewModel::setManualAchievementPlayers
+                            )
+                        }
                     }
                 }
             }
@@ -602,8 +616,8 @@ fun PoolLeagueApp(
                             Text(
                                 text = "8BPL",
                                 style = MaterialTheme.typography.titleMedium.copy(
-                                    fontWeight = FontWeight.Black,
-                                    letterSpacing = 1.4.sp
+                                    fontWeight = FontWeight.Bold,
+                                    letterSpacing = 0.6.sp
                                 ),
                                 color = c.textPrimary
                             )
@@ -674,7 +688,7 @@ fun PoolLeagueApp(
                             context.startActivity(intent)
                         }
                     }) {
-                        Text("DOWNLOAD", color = c.gold, fontWeight = FontWeight.Black)
+                        Text("DOWNLOAD", color = c.gold, fontWeight = FontWeight.Bold)
                     }
                 },
                 dismissButton = {
@@ -700,6 +714,10 @@ fun PoolLeagueApp(
                 chemistry = chem,
                 ballNumberById = ballMap,
                 isCareerView = isCareer,
+                achievementSummary = AchievementsEngine.summarizeForPlayer(
+                    chem.playerName,
+                    state.achievementUnlocks
+                ),
                 onDismiss = { selectedChemistry = null }
             )
         }
@@ -753,7 +771,7 @@ private fun PoolBottomNavBar(
                     AppTab.PLAY -> Icons.Outlined.SportsEsports
                     AppTab.BRACKET -> Icons.Outlined.EmojiEvents
                     AppTab.LEADERBOARD -> Icons.Outlined.Leaderboard
-                    AppTab.HISTORY -> Icons.Outlined.History
+                    AppTab.ACHIEVEMENTS -> Icons.Outlined.WorkspacePremium
                 }
                 val tint by animateColorAsState(
                     targetValue = if (selected) activeColor else c.textMuted,
@@ -770,8 +788,8 @@ private fun PoolBottomNavBar(
                 Box(
                     modifier = Modifier
                         .weight(1f)
-                        .height(44.dp)
-                        .clip(RoundedCornerShape(14.dp))
+                        .height(48.dp)
+                        .clip(RoundedCornerShape(12.dp))
                         .background(bg)
                         .animateContentSize(tween(180))
                         .clickable(
@@ -793,11 +811,15 @@ private fun PoolBottomNavBar(
                         )
                         Spacer(Modifier.height(2.dp))
                         Text(
-                            text = tab.label.uppercase(Locale.getDefault()),
+                            text = when (tab) {
+                                AppTab.ACHIEVEMENTS -> "AWARDS"
+                                AppTab.LEADERBOARD -> "RANKS"
+                                else -> tab.label.uppercase(Locale.getDefault())
+                            },
                             style = MaterialTheme.typography.labelSmall.copy(
-                                fontSize = 9.5.sp,
-                                fontWeight = if (selected) FontWeight.Black else FontWeight.SemiBold,
-                                letterSpacing = 0.45.sp
+                                fontSize = 11.sp,
+                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                letterSpacing = 0.3.sp
                             ),
                             color = tint,
                             maxLines = 1

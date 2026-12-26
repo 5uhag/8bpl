@@ -11,6 +11,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -57,6 +59,7 @@ import androidx.compose.ui.unit.dp
 import com.suhag.poolleague.data.FinalPlacement
 import com.suhag.poolleague.data.TournamentEngine
 import com.suhag.poolleague.data.TournamentSnapshot
+import com.suhag.poolleague.data.normalizeMatchTag
 import com.suhag.poolleague.ui.components.FeltCard
 import com.suhag.poolleague.ui.components.RankCircle
 import com.suhag.poolleague.ui.components.RankRewardBadge
@@ -155,68 +158,83 @@ fun HistoryScreen(
     }
 
     deleteCandidate?.let { snap ->
-        var rollbackStats by remember(snap.id) { mutableStateOf(true) }
-        AlertDialog(
-            onDismissRequest = { deleteCandidate = null },
-            containerColor = c.card,
-            title = { Text("Delete Tournament?", style = MaterialTheme.typography.titleMedium, color = c.textPrimary) },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text(
-                        text = if (rollbackStats) {
-                            "Removes \"${snap.title}\" from History and rolls back its points, W–L, winnings, trophies, badges, streaks, and H2H records from the All-Time Leaderboard. Players with 0 remaining games will be removed."
-                        } else {
-                            "Removes \"${snap.title}\" from History only. All-Time Leaderboard totals remain unchanged."
-                        },
-                        style = MaterialTheme.typography.bodySmall,
-                        color = c.textSecondary
-                    )
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(8.dp))
-                            .background(c.inputBg)
-                            .clickable { rollbackStats = !rollbackStats }
-                            .padding(horizontal = 6.dp, vertical = 4.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Checkbox(
-                            checked = rollbackStats,
-                            onCheckedChange = { rollbackStats = it },
-                            colors = CheckboxDefaults.colors(
-                                checkedColor = c.danger,
-                                uncheckedColor = c.textMuted,
-                                checkmarkColor = androidx.compose.ui.graphics.Color.White
-                            )
-                        )
-                        Text(
-                            text = "Also remove stats from All-Time Leaderboard",
-                            style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold),
-                            color = c.textPrimary
-                        )
-                    }
-                }
-            },
-            confirmButton = {
-                TextButton(onClick = {
-                    if (expandedId == snap.id) expandedId = null
-                    onDeleteEntry(snap.id, rollbackStats)
-                    deleteCandidate = null
-                }) {
-                    Text("DELETE", color = c.danger, fontWeight = FontWeight.Bold)
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { deleteCandidate = null }) {
-                    Text("CANCEL", color = c.textSecondary)
-                }
+        DeleteHistoryDialog(
+            snapshot = snap,
+            onDismiss = { deleteCandidate = null },
+            onConfirmDelete = { rollback ->
+                if (expandedId == snap.id) expandedId = null
+                onDeleteEntry(snap.id, rollback)
+                deleteCandidate = null
             }
         )
     }
 }
 
 @Composable
-private fun ExpandableHistoryCard(
+internal fun DeleteHistoryDialog(
+    snapshot: TournamentSnapshot,
+    onDismiss: () -> Unit,
+    onConfirmDelete: (rollbackLeaderboard: Boolean) -> Unit
+) {
+    val c = PoolTheme.colors
+    var rollbackStats by remember(snapshot.id) { mutableStateOf(true) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = c.card,
+        title = { Text("Delete Tournament?", style = MaterialTheme.typography.titleMedium, color = c.textPrimary) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text(
+                    text = if (rollbackStats) {
+                        "Removes \"${snapshot.title}\" from History and rolls back its points, W–L, winnings, trophies, badges, streaks, auto achievements, and H2H records. Players with 0 remaining games will be removed."
+                    } else {
+                        "Removes \"${snapshot.title}\" from History only. All-Time Leaderboard totals remain unchanged."
+                    },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = c.textSecondary
+                )
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(c.inputBg)
+                        .clickable { rollbackStats = !rollbackStats }
+                        .padding(horizontal = 8.dp, vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Checkbox(
+                        checked = rollbackStats,
+                        onCheckedChange = { rollbackStats = it },
+                        colors = CheckboxDefaults.colors(
+                            checkedColor = c.danger,
+                            uncheckedColor = c.textMuted,
+                            checkmarkColor = androidx.compose.ui.graphics.Color.White
+                        )
+                    )
+                    Text(
+                        text = "Also remove stats from All-Time Leaderboard",
+                        style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold),
+                        color = c.textPrimary
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = { onConfirmDelete(rollbackStats) }) {
+                Text("DELETE", color = c.danger, fontWeight = FontWeight.Bold)
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text("CANCEL", color = c.textSecondary)
+            }
+        }
+    )
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+internal fun ExpandableHistoryCard(
     snapshot: TournamentSnapshot,
     expanded: Boolean,
     onToggleExpand: () -> Unit,
@@ -256,7 +274,7 @@ private fun ExpandableHistoryCard(
         ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 StatusBadge(
                     text = formatDatePill(snapshot.dateMillis),
@@ -282,7 +300,7 @@ private fun ExpandableHistoryCard(
             )
         }
 
-        Spacer(Modifier.height(9.dp))
+        Spacer(Modifier.height(8.dp))
 
         Text(
             text = snapshot.title,
@@ -291,7 +309,7 @@ private fun ExpandableHistoryCard(
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
         )
-        Spacer(Modifier.height(6.dp))
+        Spacer(Modifier.height(8.dp))
 
         // Champion Trophy Badge + Runner-Up + Prize
         Row(
@@ -301,14 +319,14 @@ private fun ExpandableHistoryCard(
         ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
                 modifier = Modifier.weight(1f)
             ) {
                 Box(
                     modifier = Modifier
-                        .clip(RoundedCornerShape(6.dp))
+                        .clip(RoundedCornerShape(4.dp))
                         .background(c.goldSoft)
-                        .padding(horizontal = 7.dp, vertical = 3.dp)
+                        .padding(horizontal = 8.dp, vertical = 4.dp)
                 ) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
@@ -317,7 +335,7 @@ private fun ExpandableHistoryCard(
                         Icon(Icons.Outlined.EmojiEvents, contentDescription = null, tint = c.gold, modifier = Modifier.size(13.dp))
                         Text(
                             text = snapshot.championName ?: "No Champion",
-                            style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Bold),
+                            style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold),
                             color = c.gold,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
@@ -343,7 +361,7 @@ private fun ExpandableHistoryCard(
             }
         }
 
-        Spacer(Modifier.height(6.dp))
+        Spacer(Modifier.height(8.dp))
         Text(
             text = scoreline,
             style = MaterialTheme.typography.bodySmall.tabular(),
@@ -360,7 +378,7 @@ private fun ExpandableHistoryCard(
         ) {
             Column(modifier = Modifier.padding(top = 12.dp)) {
                 SubtleDivider()
-                Spacer(Modifier.height(10.dp))
+                Spacer(Modifier.height(12.dp))
 
                 // Final post-playoff standings (auto-derived from playoff bracket unless manually overridden)
                 val basePlacements = remember(snapshot) { TournamentEngine.extractFinalPlacements(snapshot) }
@@ -454,13 +472,13 @@ private fun ExpandableHistoryCard(
                                     }
                                 },
                                 enabled = idx > 0,
-                                modifier = Modifier.size(26.dp)
+                                modifier = Modifier.size(40.dp)
                             ) {
                                 Icon(
                                     Icons.Outlined.ArrowUpward,
                                     contentDescription = "Move up",
                                     tint = if (idx > 0) c.accent else c.textMuted.copy(alpha = 0.3f),
-                                    modifier = Modifier.size(15.dp)
+                                    modifier = Modifier.size(16.dp)
                                 )
                             }
                             IconButton(
@@ -472,23 +490,23 @@ private fun ExpandableHistoryCard(
                                     }
                                 },
                                 enabled = idx < draftPlacements.lastIndex,
-                                modifier = Modifier.size(26.dp)
+                                modifier = Modifier.size(40.dp)
                             ) {
                                 Icon(
                                     Icons.Outlined.ArrowDownward,
                                     contentDescription = "Move down",
                                     tint = if (idx < draftPlacements.lastIndex) c.accent else c.textMuted.copy(alpha = 0.3f),
-                                    modifier = Modifier.size(15.dp)
+                                    modifier = Modifier.size(16.dp)
                                 )
                             }
                         } else {
                             row?.let {
                                 Text(
                                     text = "${it.points} pts",
-                                    style = MaterialTheme.typography.bodySmall.tabular().copy(fontWeight = FontWeight.Bold),
+                                    style = MaterialTheme.typography.bodySmall.tabular().copy(fontWeight = FontWeight.SemiBold),
                                     color = c.gold
                                 )
-                                Spacer(Modifier.width(10.dp))
+                                Spacer(Modifier.width(12.dp))
                                 Text(
                                     text = "${it.wins}W-${it.losses}L (${formatWinPct(it.winPct)})",
                                     style = MaterialTheme.typography.labelSmall.tabular(),
@@ -507,8 +525,8 @@ private fun ExpandableHistoryCard(
                 if (loggedTiebreakers.isNotEmpty()) {
                     Spacer(Modifier.height(12.dp))
                     Text("TIEBREAKERS", style = MaterialTheme.typography.labelSmall, color = c.gold)
-                    Spacer(Modifier.height(6.dp))
-                    Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                    Spacer(Modifier.height(8.dp))
+                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         loggedTiebreakers.forEach { tb ->
                             PlayoffLine(
                                 stage = "TB",
@@ -524,8 +542,8 @@ private fun ExpandableHistoryCard(
                 snapshot.playoffs?.let { b ->
                     Spacer(Modifier.height(12.dp))
                     Text("PLAYOFF BRACKET", style = MaterialTheme.typography.labelSmall, color = c.textSecondary)
-                    Spacer(Modifier.height(6.dp))
-                    Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                    Spacer(Modifier.height(8.dp))
+                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         PlayoffLine("Q1", nameOf(b.qualifier1.playerAId), nameOf(b.qualifier1.playerBId), nameOf(b.qualifier1.winnerId))
                         PlayoffLine("ELIM", nameOf(b.eliminator.playerAId), nameOf(b.eliminator.playerBId), nameOf(b.eliminator.winnerId))
                         PlayoffLine("Q2", nameOf(b.qualifier2.playerAId), nameOf(b.qualifier2.playerBId), nameOf(b.qualifier2.winnerId))
@@ -536,16 +554,16 @@ private fun ExpandableHistoryCard(
                 // Round results
                 Spacer(Modifier.height(12.dp))
                 Text("MATCH-BY-MATCH ROUNDS ($playedRounds/${snapshot.rounds.size})", style = MaterialTheme.typography.labelSmall, color = c.textSecondary)
-                Spacer(Modifier.height(6.dp))
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Spacer(Modifier.height(8.dp))
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     snapshot.rounds.forEach { r ->
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .clip(RoundedCornerShape(8.dp))
                                 .background(c.inputBg)
-                                .padding(horizontal = 9.dp, vertical = 7.dp),
-                            verticalArrangement = Arrangement.spacedBy(3.dp)
+                                .padding(horizontal = 12.dp, vertical = 8.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
                         ) {
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
@@ -597,11 +615,21 @@ private fun ExpandableHistoryCard(
                                 }
                             }
                             if (r.tags.isNotEmpty()) {
-                                Spacer(Modifier.height(3.dp))
-                                Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                                Spacer(Modifier.height(4.dp))
+                                FlowRow(
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                                ) {
                                     r.tags.forEach { tag ->
+                                        val norm = normalizeMatchTag(tag)
+                                        val targets = r.attributedPlayersFor(tag)
+                                        val suffix = when {
+                                            targets.size >= 2 -> " · BOTH"
+                                            targets.size == 1 -> " · ${nameOf(targets[0]).uppercase()}"
+                                            else -> ""
+                                        }
                                         StatusBadge(
-                                            text = tag,
+                                            text = "$norm$suffix",
                                             textColor = c.gold,
                                             bgColor = c.goldSoft
                                         )
@@ -612,7 +640,7 @@ private fun ExpandableHistoryCard(
                     }
                 }
 
-                Spacer(Modifier.height(10.dp))
+                Spacer(Modifier.height(12.dp))
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
                     TextButton(onClick = onDelete) {
                         Icon(Icons.Outlined.Delete, contentDescription = null, tint = c.danger, modifier = Modifier.size(16.dp))
@@ -631,9 +659,9 @@ private fun PlayoffLine(stage: String, pA: String, pB: String, winner: String) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(7.dp))
+            .clip(RoundedCornerShape(8.dp))
             .background(c.inputBg)
-            .padding(horizontal = 9.dp, vertical = 6.dp),
+            .padding(horizontal = 12.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween
     ) {

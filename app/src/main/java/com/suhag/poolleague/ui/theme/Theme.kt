@@ -41,10 +41,17 @@ data class PoolPalette(
     val gold: Color,
     val goldSoft: Color,
     val goldBorder: Color,
+    val goldHighlight: Color,
+    val goldDeep: Color,
+    val goldRim: Color,
+    val onGold: Color,
     val silver: Color,
     val silverSoft: Color,
+    val podiumSilver: Color,
     val bronze: Color,
     val bronzeSoft: Color,
+    val podiumBronze: Color,
+    val bucket: Color,
 
     // Typography
     val textPrimary: Color,
@@ -82,14 +89,21 @@ private val DarkPoolPalette = PoolPalette(
     gold = Color(0xFFE5B94C),
     goldSoft = Color(0xFF1F1B12),
     goldBorder = Color(0xFFE5B94C),
+    goldHighlight = Color(0xFFF7DB88),
+    goldDeep = Color(0xFFB58922),
+    goldRim = Color(0xFFFFEBA8),
+    onGold = Color(0xFF1A1204),
     silver = Color(0xFFD0D0D0),
     silverSoft = Color(0xFF222222),
+    podiumSilver = Color(0xFFC8C8C8),
     bronze = Color(0xFFC89060),
     bronzeSoft = Color(0xFF221A14),
+    podiumBronze = Color(0xFFCD7F32),
+    bucket = Color(0xFF8AA4B8),
 
     textPrimary = Color(0xFFF5F5F5),
-    textSecondary = Color(0xFF8A8A8A),
-    textMuted = Color(0xFF5A5A5A),
+    textSecondary = Color(0xFFA3A3A3),
+    textMuted = Color(0xFF808080),
 
     win = Color(0xFFE5B94C),
     winSoft = Color(0xFF1C1912),
@@ -121,14 +135,21 @@ private val LightPoolPalette = PoolPalette(
     gold = Color(0xFFB8860B),
     goldSoft = Color(0xFFF5EFE0),
     goldBorder = Color(0xFFB8860B),
+    goldHighlight = Color(0xFFF7DB88),
+    goldDeep = Color(0xFFB58922),
+    goldRim = Color(0xFFFFEBA8),
+    onGold = Color(0xFF1A1204),
     silver = Color(0xFF6B6B68),
     silverSoft = Color(0xFFE8E8E4),
+    podiumSilver = Color(0xFF707070),
     bronze = Color(0xFF9C602E),
     bronzeSoft = Color(0xFFF3EAE1),
+    podiumBronze = Color(0xFFA86420),
+    bucket = Color(0xFF557185),
 
     textPrimary = Color(0xFF0D0D0D),
-    textSecondary = Color(0xFF666666),
-    textMuted = Color(0xFF8D8D89),
+    textSecondary = Color(0xFF525250),
+    textMuted = Color(0xFF6E6E6A),
 
     win = Color(0xFF0D0D0D),
     winSoft = Color(0xFFECECE8),
@@ -152,23 +173,23 @@ object PoolTheme {
 private fun typographyFor(p: PoolPalette): Typography = Typography(
     displaySmall = TextStyle(
         fontFamily = FontFamily.SansSerif,
-        fontWeight = FontWeight.Black,
-        fontSize = 27.sp,
-        lineHeight = 31.sp,
-        letterSpacing = (-0.5).sp,
+        fontWeight = FontWeight.Bold,
+        fontSize = 26.sp,
+        lineHeight = 30.sp,
+        letterSpacing = (-0.4).sp,
         color = p.textPrimary
     ),
     headlineSmall = TextStyle(
         fontFamily = FontFamily.SansSerif,
-        fontWeight = FontWeight.ExtraBold,
+        fontWeight = FontWeight.Bold,
         fontSize = 20.sp,
         lineHeight = 24.sp,
-        letterSpacing = (-0.25).sp,
+        letterSpacing = (-0.2).sp,
         color = p.textPrimary
     ),
     titleMedium = TextStyle(
         fontFamily = FontFamily.SansSerif,
-        fontWeight = FontWeight.Bold,
+        fontWeight = FontWeight.SemiBold,
         fontSize = 15.sp,
         lineHeight = 20.sp,
         color = p.textPrimary
@@ -176,8 +197,8 @@ private fun typographyFor(p: PoolPalette): Typography = Typography(
     bodyMedium = TextStyle(
         fontFamily = FontFamily.SansSerif,
         fontWeight = FontWeight.Normal,
-        fontSize = 13.5.sp,
-        lineHeight = 19.sp,
+        fontSize = 14.sp,
+        lineHeight = 20.sp,
         color = p.textPrimary
     ),
     bodySmall = TextStyle(
@@ -189,25 +210,25 @@ private fun typographyFor(p: PoolPalette): Typography = Typography(
     ),
     labelLarge = TextStyle(
         fontFamily = FontFamily.SansSerif,
-        fontWeight = FontWeight.Bold,
-        fontSize = 12.5.sp,
+        fontWeight = FontWeight.SemiBold,
+        fontSize = 13.sp,
         lineHeight = 16.sp,
-        letterSpacing = 0.6.sp
+        letterSpacing = 0.4.sp
     ),
     labelMedium = TextStyle(
         fontFamily = FontFamily.SansSerif,
-        fontWeight = FontWeight.Bold,
+        fontWeight = FontWeight.SemiBold,
         fontSize = 11.sp,
         lineHeight = 14.sp,
-        letterSpacing = 1.15.sp,
+        letterSpacing = 0.5.sp,
         color = p.textSecondary
     ),
     labelSmall = TextStyle(
         fontFamily = FontFamily.SansSerif,
-        fontWeight = FontWeight.Bold,
-        fontSize = 10.sp,
-        lineHeight = 12.sp,
-        letterSpacing = 0.85.sp,
+        fontWeight = FontWeight.SemiBold,
+        fontSize = 11.sp,
+        lineHeight = 14.sp,
+        letterSpacing = 0.4.sp,
         color = p.textMuted
     )
 )

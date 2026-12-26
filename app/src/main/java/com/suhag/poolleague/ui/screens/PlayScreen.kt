@@ -10,6 +10,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -24,6 +26,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.rememberCoroutineScope
 import kotlinx.coroutines.launch
 import androidx.compose.foundation.shape.CircleShape
@@ -76,13 +79,16 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import com.suhag.poolleague.R
+import com.suhag.poolleague.data.NEGATIVE_MATCH_TAGS
 import com.suhag.poolleague.data.Player
 import com.suhag.poolleague.data.QUICK_MATCH_TAGS
 import com.suhag.poolleague.data.RoundMatch
 import com.suhag.poolleague.data.SetupDraft
 import com.suhag.poolleague.data.StandingRow
+import com.suhag.poolleague.data.TEAM_DEFAULT_TAGS
 import com.suhag.poolleague.data.TournamentEngine
 import com.suhag.poolleague.data.TournamentState
+import com.suhag.poolleague.data.normalizeMatchTag
 import com.suhag.poolleague.ui.components.BallPickerDialog
 import com.suhag.poolleague.ui.components.FeltCard
 import com.suhag.poolleague.ui.components.PlainRankText
@@ -116,6 +122,7 @@ fun PlayScreen(
     onStartTournament: () -> Unit,
     onRecordWinner: (String, Int?) -> Unit,
     onToggleRoundTag: (String, String) -> Unit,
+    onSetRoundTagTargets: (String, String, List<String>) -> Unit,
     onUpdateRound: (RoundMatch) -> Unit,
     onAddExtraRound: () -> Unit,
     onSetActiveRoundCount: (Int) -> Unit,
@@ -152,6 +159,7 @@ fun PlayScreen(
             streaksByPlayerId = streaksByPlayerId,
             onRecordWinner = onRecordWinner,
             onToggleRoundTag = onToggleRoundTag,
+            onSetRoundTagTargets = onSetRoundTagTargets,
             onUpdateRound = onUpdateRound,
             onAddExtraRound = onAddExtraRound,
             onSetActiveRoundCount = onSetActiveRoundCount,
@@ -249,7 +257,7 @@ private fun SetupView(
                             color = c.textSecondary
                         )
                     }
-                    IconButton(onClick = onOpenRules, modifier = Modifier.size(34.dp)) {
+                    IconButton(onClick = onOpenRules, modifier = Modifier.size(40.dp)) {
                         Icon(
                             Icons.AutoMirrored.Outlined.MenuBook,
                             contentDescription = "House Rules",
@@ -266,7 +274,7 @@ private fun SetupView(
             Spacer(Modifier.height(8.dp))
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 listOf(4, 5, 6).forEach { count ->
                     val selected = draft.playerNames.size == count
@@ -292,7 +300,7 @@ private fun SetupView(
                         }
                     ) {
                         Column(
-                            modifier = Modifier.padding(vertical = 13.dp),
+                            modifier = Modifier.padding(vertical = 12.dp),
                             horizontalAlignment = Alignment.CenterHorizontally
                         ) {
                             Text(
@@ -344,12 +352,12 @@ private fun SetupView(
                         }
                     }
                 }
-                Spacer(Modifier.height(10.dp))
-                Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
+                Spacer(Modifier.height(12.dp))
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     draft.playerNames.forEachIndexed { idx, name ->
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             Box(
                                 modifier = Modifier
@@ -368,14 +376,14 @@ private fun SetupView(
                                 singleLine = true,
                                 modifier = Modifier.weight(1f),
                                 placeholder = { Text("Player ${idx + 1}", color = c.textMuted) },
-                                shape = RoundedCornerShape(10.dp),
+                                shape = RoundedCornerShape(8.dp),
                                 colors = poolTextFieldColors(),
-                                textStyle = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold)
+                                textStyle = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium)
                             )
                             if (draft.playerNames.size > 4) {
                                 IconButton(
                                     onClick = { onRemoveDraftPlayer(idx) },
-                                    modifier = Modifier.size(34.dp)
+                                    modifier = Modifier.size(40.dp)
                                 ) {
                                     Icon(
                                         Icons.Outlined.Close,
@@ -413,18 +421,19 @@ private fun SetupView(
                     }
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         StepperButton(
                             icon = Icons.Outlined.Remove,
                             onClick = {
                                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                 onUpdateDraftRounds(draft.roundCount - 1)
-                            }
+                            },
+                            sizeDp = 36
                         )
                         Box(
                             modifier = Modifier
-                                .width(50.dp)
+                                .width(48.dp)
                                 .clip(RoundedCornerShape(8.dp))
                                 .background(c.inputBg)
                                 .border(1.dp, c.cardBorder, RoundedCornerShape(8.dp))
@@ -442,7 +451,8 @@ private fun SetupView(
                             onClick = {
                                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                 onUpdateDraftRounds(draft.roundCount + 1)
-                            }
+                            },
+                            sizeDp = 36
                         )
                     }
                 }
@@ -474,14 +484,14 @@ private fun SetupView(
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                    shape = RoundedCornerShape(10.dp),
+                    shape = RoundedCornerShape(8.dp),
                     colors = poolTextFieldColors(),
                     textStyle = MaterialTheme.typography.titleMedium.tabular()
                 )
-                Spacer(Modifier.height(10.dp))
+                Spacer(Modifier.height(12.dp))
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     val presets = listOf("100", "200", "300", "500")
                     presets.forEach { amt ->
@@ -536,8 +546,8 @@ private fun SetupView(
                 },
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(56.dp),
-                shape = RoundedCornerShape(14.dp),
+                    .height(52.dp),
+                shape = RoundedCornerShape(12.dp),
                 colors = ButtonDefaults.buttonColors(
                     containerColor = primaryAccent,
                     contentColor = c.onAccent
@@ -549,9 +559,9 @@ private fun SetupView(
                 Text(
                     text = "START TOURNAMENT",
                     style = MaterialTheme.typography.labelLarge.copy(
-                        fontWeight = FontWeight.Black,
+                        fontWeight = FontWeight.Bold,
                         fontSize = 14.sp,
-                        letterSpacing = 1.1.sp
+                        letterSpacing = 0.6.sp
                     )
                 )
             }
@@ -609,6 +619,7 @@ private fun ActiveTournamentView(
     streaksByPlayerId: Map<String, Int>,
     onRecordWinner: (String, Int?) -> Unit,
     onToggleRoundTag: (String, String) -> Unit,
+    onSetRoundTagTargets: (String, String, List<String>) -> Unit,
     onUpdateRound: (RoundMatch) -> Unit,
     onAddExtraRound: () -> Unit,
     onSetActiveRoundCount: (Int) -> Unit,
@@ -704,7 +715,7 @@ private fun ActiveTournamentView(
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         IconButton(
                             onClick = onOpenRules,
-                            modifier = Modifier.size(34.dp)
+                            modifier = Modifier.size(40.dp)
                         ) {
                             Icon(
                                 Icons.AutoMirrored.Outlined.MenuBook,
@@ -715,7 +726,7 @@ private fun ActiveTournamentView(
                         }
                         IconButton(
                             onClick = { showFinishMenu = true },
-                            modifier = Modifier.size(34.dp)
+                            modifier = Modifier.size(40.dp)
                         ) {
                             Icon(
                                 Icons.Outlined.Archive,
@@ -726,13 +737,13 @@ private fun ActiveTournamentView(
                         }
                     }
                 }
-                Spacer(Modifier.height(10.dp))
+                Spacer(Modifier.height(12.dp))
                 LinearProgressIndicator(
                     progress = { progress },
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(6.dp)
-                        .clip(RoundedCornerShape(3.dp)),
+                        .height(4.dp)
+                        .clip(RoundedCornerShape(4.dp)),
                     color = if (playedCount == totalCount) c.win else primaryAccent,
                     trackColor = c.inputBg
                 )
@@ -752,7 +763,7 @@ private fun ActiveTournamentView(
                             if (nextUnplayedIndex >= 0) {
                                 val nextRd = tournament.rounds[nextUnplayedIndex].roundNumber
                                 Surface(
-                                    shape = RoundedCornerShape(6.dp),
+                                    shape = RoundedCornerShape(4.dp),
                                     color = c.cardRaised,
                                     border = BorderStroke(1.dp, c.cardBorderStrong),
                                     onClick = {
@@ -768,7 +779,7 @@ private fun ActiveTournamentView(
                                         text = "RD $nextRd ↓",
                                         style = MaterialTheme.typography.labelSmall.tabular(),
                                         color = primaryAccent,
-                                        modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp)
+                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
                                     )
                                 }
                             }
@@ -789,12 +800,12 @@ private fun ActiveTournamentView(
                         }
                     }
                 )
-                Spacer(Modifier.height(10.dp))
+                Spacer(Modifier.height(12.dp))
 
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 4.dp, vertical = 2.dp),
+                        .padding(horizontal = 4.dp, vertical = 4.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text("#", style = MaterialTheme.typography.labelSmall, modifier = Modifier.width(28.dp))
@@ -826,11 +837,11 @@ private fun ActiveTournamentView(
                     ) {
                         PlainRankText(rank = row.rank, widthDp = 28)
                         PoolBallAvatar(ballNumber = ballNum, sizeDp = 21)
-                        Spacer(Modifier.width(7.dp))
+                        Spacer(Modifier.width(8.dp))
                         Row(
                             modifier = Modifier.weight(1f),
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(5.dp)
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
                         ) {
                             Text(
                                 text = row.playerName,
@@ -960,7 +971,7 @@ private fun ActiveTournamentView(
                             StepperButton(
                                 icon = Icons.Outlined.Remove,
                                 onClick = { if (totalCount > 1) onSetActiveRoundCount(totalCount - 1) },
-                                sizeDp = 28
+                                sizeDp = 36
                             )
                             Text(
                                 text = "$totalCount",
@@ -971,7 +982,7 @@ private fun ActiveTournamentView(
                             StepperButton(
                                 icon = Icons.Outlined.Add,
                                 onClick = { onAddExtraRound() },
-                                sizeDp = 28
+                                sizeDp = 36
                             )
                         }
                     }
@@ -986,13 +997,13 @@ private fun ActiveTournamentView(
                             onReshuffleUnplayed()
                         },
                         modifier = Modifier.weight(1f),
-                        shape = RoundedCornerShape(10.dp),
+                        shape = RoundedCornerShape(8.dp),
                         border = BorderStroke(1.dp, c.cardBorderStrong),
                         colors = ButtonDefaults.outlinedButtonColors(contentColor = c.textPrimary),
                         contentPadding = PaddingValues(vertical = 8.dp)
                     ) {
                         Icon(Icons.Outlined.Shuffle, contentDescription = null, modifier = Modifier.size(16.dp), tint = primaryAccent)
-                        Spacer(Modifier.width(6.dp))
+                        Spacer(Modifier.width(8.dp))
                         Text("SHUFFLE UNPLAYED", style = MaterialTheme.typography.labelSmall, color = c.textPrimary)
                     }
                     OutlinedButton(
@@ -1001,13 +1012,13 @@ private fun ActiveTournamentView(
                             onAddExtraRound()
                         },
                         modifier = Modifier.weight(1f),
-                        shape = RoundedCornerShape(10.dp),
+                        shape = RoundedCornerShape(8.dp),
                         border = BorderStroke(1.dp, c.cardBorderStrong),
                         colors = ButtonDefaults.outlinedButtonColors(contentColor = primaryAccent),
                         contentPadding = PaddingValues(vertical = 8.dp)
                     ) {
                         Icon(Icons.Outlined.Add, contentDescription = null, modifier = Modifier.size(16.dp), tint = primaryAccent)
-                        Spacer(Modifier.width(6.dp))
+                        Spacer(Modifier.width(8.dp))
                         Text("ADD ROUND", style = MaterialTheme.typography.labelSmall, color = primaryAccent)
                     }
                 }
@@ -1027,6 +1038,10 @@ private fun ActiveTournamentView(
                 onToggleTag = { tag ->
                     haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                     onToggleRoundTag(round.id, tag)
+                },
+                onSetTagTargets = { tag, targets ->
+                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    onSetRoundTagTargets(round.id, tag, targets)
                 },
                 onEditClick = { editingRound = round }
             )
@@ -1063,7 +1078,7 @@ private fun ActiveTournamentView(
                     onValueChange = { text = it },
                     singleLine = true,
                     colors = poolTextFieldColors(),
-                    shape = RoundedCornerShape(10.dp),
+                    shape = RoundedCornerShape(8.dp),
                     modifier = Modifier.fillMaxWidth()
                 )
             },
@@ -1095,7 +1110,7 @@ private fun ActiveTournamentView(
                     onValueChange = { text = it },
                     singleLine = true,
                     colors = poolTextFieldColors(),
-                    shape = RoundedCornerShape(10.dp),
+                    shape = RoundedCornerShape(8.dp),
                     modifier = Modifier.fillMaxWidth()
                 )
             },
@@ -1134,7 +1149,7 @@ private fun ActiveTournamentView(
                         },
                         modifier = Modifier.fillMaxWidth(),
                         colors = ButtonDefaults.buttonColors(containerColor = c.cardRaised, contentColor = c.textPrimary),
-                        shape = RoundedCornerShape(10.dp)
+                        shape = RoundedCornerShape(8.dp)
                     ) {
                         Text("SAVE SNAPSHOT TO HISTORY")
                     }
@@ -1145,7 +1160,7 @@ private fun ActiveTournamentView(
                         },
                         modifier = Modifier.fillMaxWidth(),
                         colors = ButtonDefaults.buttonColors(containerColor = primaryAccent, contentColor = c.onAccent),
-                        shape = RoundedCornerShape(10.dp)
+                        shape = RoundedCornerShape(8.dp)
                     ) {
                         Text("ARCHIVE & START NEW")
                     }
@@ -1157,7 +1172,7 @@ private fun ActiveTournamentView(
                         modifier = Modifier.fillMaxWidth(),
                         border = BorderStroke(1.dp, c.danger.copy(alpha = 0.55f)),
                         colors = ButtonDefaults.outlinedButtonColors(contentColor = c.danger),
-                        shape = RoundedCornerShape(10.dp)
+                        shape = RoundedCornerShape(8.dp)
                     ) {
                         Text("DISCARD WITHOUT SAVING")
                     }
@@ -1195,6 +1210,7 @@ private fun ActiveTournamentView(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun RoundCard(
     round: RoundMatch,
@@ -1202,6 +1218,7 @@ private fun RoundCard(
     ballNumberById: Map<String, Int>,
     onSelectWinner: (Int) -> Unit,
     onToggleTag: (String) -> Unit,
+    onSetTagTargets: (String, List<String>) -> Unit,
     onEditClick: () -> Unit
 ) {
     var showTagPicker by remember(round.id) { mutableStateOf(false) }
@@ -1239,7 +1256,7 @@ private fun RoundCard(
             }
             IconButton(
                 onClick = onEditClick,
-                modifier = Modifier.size(30.dp)
+                modifier = Modifier.size(40.dp)
             ) {
                 Icon(
                     Icons.Outlined.Edit,
@@ -1250,7 +1267,7 @@ private fun RoundCard(
             }
         }
 
-        Spacer(Modifier.height(10.dp))
+        Spacer(Modifier.height(8.dp))
 
         if (!is6P) {
             Row(
@@ -1275,7 +1292,7 @@ private fun RoundCard(
                 )
                 Box(
                     modifier = Modifier
-                        .size(26.dp)
+                        .size(28.dp)
                         .clip(CircleShape)
                         .background(c.cardRaised)
                         .border(1.dp, c.cardBorder, CircleShape),
@@ -1283,7 +1300,7 @@ private fun RoundCard(
                 ) {
                     Text(
                         text = "VS",
-                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp, letterSpacing = 0.sp),
+                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp, letterSpacing = 0.sp),
                         color = c.textMuted
                     )
                 }
@@ -1329,7 +1346,7 @@ private fun RoundCard(
                     )
                     Surface(
                         modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(10.dp),
+                        shape = RoundedCornerShape(8.dp),
                         color = bg,
                         border = BorderStroke(if (isWinner) 1.5.dp else 1.dp, border),
                         onClick = { onSelectWinner(idx) }
@@ -1375,7 +1392,7 @@ private fun RoundCard(
         val idleIds = round.allIdlePlayerIds
         val breakerId = round.breakerId
         if (breakerId != null || idleIds.isNotEmpty()) {
-            Spacer(Modifier.height(9.dp))
+            Spacer(Modifier.height(12.dp))
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -1384,7 +1401,7 @@ private fun RoundCard(
                 if (breakerId != null) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(5.dp),
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
                         modifier = Modifier
                             .clip(RoundedCornerShape(8.dp))
                             .background(c.goldSoft)
@@ -1415,7 +1432,7 @@ private fun RoundCard(
                 if (idleIds.isNotEmpty()) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(5.dp),
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
                         modifier = Modifier
                             .weight(1f, fill = false)
                             .clip(RoundedCornerShape(8.dp))
@@ -1456,56 +1473,147 @@ private fun RoundCard(
             }
         }
 
-        // Compact quick tags row (+ Tag toggle + selected chips)
+        // Compact quick tags row with 2v2 Attribution (Player A | Player B | BOTH)
         Spacer(Modifier.height(8.dp))
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(5.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Surface(
-                shape = RoundedCornerShape(6.dp),
-                color = if (showTagPicker) c.accentSoft else c.inputBg,
-                border = BorderStroke(1.dp, if (showTagPicker) c.accent else c.cardBorder),
-                onClick = { showTagPicker = !showTagPicker }
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Text(
-                    text = if (showTagPicker) "− Tag" else "+ Tag",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = if (showTagPicker) c.accent else c.textMuted,
-                    modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp)
-                )
-            }
-            if (showTagPicker) {
-                QUICK_MATCH_TAGS.forEach { tag ->
-                    val active = tag in round.tags
-                    Surface(
-                        shape = RoundedCornerShape(6.dp),
-                        color = if (active) c.goldSoft else c.cardRaised,
-                        border = BorderStroke(1.dp, if (active) c.gold else c.cardBorder),
-                        onClick = { onToggleTag(tag) }
-                    ) {
-                        Text(
-                            text = tag,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = if (active) c.gold else c.textSecondary,
-                            modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp)
+                Surface(
+                    shape = RoundedCornerShape(4.dp),
+                    color = if (showTagPicker) c.accentSoft else c.inputBg,
+                    border = BorderStroke(1.dp, if (showTagPicker) c.accent else c.cardBorder),
+                    onClick = { showTagPicker = !showTagPicker }
+                ) {
+                    Text(
+                        text = if (showTagPicker) "− TAGS" else "+ TAGS",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = if (showTagPicker) c.accent else c.textMuted,
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                    )
+                }
+                if (!showTagPicker) {
+                    round.tags.forEach { rawTag ->
+                        val norm = normalizeMatchTag(rawTag)
+                        val targets = round.attributedPlayersFor(rawTag)
+                        val suffix = when {
+                            targets.size >= 2 -> " · BOTH"
+                            targets.size == 1 -> " · ${nameOf(targets[0]).uppercase()}"
+                            else -> ""
+                        }
+                        StatusBadge(
+                            text = "$norm$suffix",
+                            textColor = c.gold,
+                            bgColor = c.goldSoft
                         )
                     }
                 }
-            } else {
-                round.tags.forEach { tag ->
-                    StatusBadge(
-                        text = tag,
-                        textColor = c.gold,
-                        bgColor = c.goldSoft
-                    )
+            }
+
+            if (showTagPicker) {
+                FlowRow(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    QUICK_MATCH_TAGS.forEach { tag ->
+                        val active = round.tags.any { normalizeMatchTag(it) == tag }
+                        Surface(
+                            shape = RoundedCornerShape(4.dp),
+                            color = if (active) c.goldSoft else c.cardRaised,
+                            border = BorderStroke(1.dp, if (active) c.gold else c.cardBorder),
+                            onClick = { onToggleTag(tag) }
+                        ) {
+                            Text(
+                                text = tag,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = if (active) c.gold else c.textSecondary,
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                            )
+                        }
+                    }
+                }
+
+                // Inline 2v2 attribution pickers for each selected tag
+                if (round.tags.isNotEmpty()) {
+                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        round.tags.forEach { rawTag ->
+                            val norm = normalizeMatchTag(rawTag)
+                            val pairPool = tagCandidatePlayers(round, norm)
+                            val currentTargets = round.attributedPlayersFor(rawTag)
+                            val allSelected = pairPool.size >= 2 && pairPool.all { it in currentTargets }
+
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .background(c.inputBg)
+                                    .border(1.dp, c.hairline, RoundedCornerShape(8.dp))
+                                    .padding(horizontal = 8.dp, vertical = 4.dp)
+                                    .horizontalScroll(rememberScrollState()),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                Text(
+                                    text = "$norm:",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = c.gold
+                                )
+                                pairPool.forEach { pid ->
+                                    val selected = !allSelected && pid in currentTargets
+                                    Surface(
+                                        shape = RoundedCornerShape(4.dp),
+                                        color = if (selected) c.accent else c.cardRaised,
+                                        border = BorderStroke(1.dp, if (selected) c.accent else c.cardBorder),
+                                        onClick = { onSetTagTargets(norm, listOf(pid)) }
+                                    ) {
+                                        Text(
+                                            text = nameOf(pid).uppercase(),
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = if (selected) c.onAccent else c.textSecondary,
+                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                                        )
+                                    }
+                                }
+                                if (pairPool.size >= 2) {
+                                    Surface(
+                                        shape = RoundedCornerShape(4.dp),
+                                        color = if (allSelected) c.gold else c.cardRaised,
+                                        border = BorderStroke(1.dp, if (allSelected) c.gold else c.cardBorder),
+                                        onClick = { onSetTagTargets(norm, pairPool) }
+                                    ) {
+                                        Text(
+                                            text = "BOTH",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = if (allSelected) c.onGold else c.textSecondary,
+                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
                 }
             }
         }
     }
+}
+
+private fun tagCandidatePlayers(round: RoundMatch, normalizedTag: String): List<String> {
+    val active = (round.teamA + round.teamB + round.teamC).distinct()
+    val wt = round.winnerTeam ?: return round.teamA.ifEmpty { active.take(2) }
+    val winners = when (wt) {
+        0 -> round.teamA
+        1 -> round.teamB
+        2 -> round.teamC
+        else -> emptyList()
+    }
+    val losers = active.filter { it !in winners }
+    return if (normalizedTag in NEGATIVE_MATCH_TAGS && losers.isNotEmpty()) losers else winners
 }
 
 @Composable
@@ -1545,17 +1653,17 @@ private fun TeamSelectTile(
 
     Surface(
         modifier = modifier,
-        shape = RoundedCornerShape(12.dp),
+        shape = RoundedCornerShape(8.dp),
         color = bg,
         border = BorderStroke(
-            width = if (isWinner) 1.6.dp else 1.dp,
+            width = if (isWinner) 1.5.dp else 1.dp,
             color = borderColor
         ),
         onClick = onClick
     ) {
         Column(
-            modifier = Modifier.padding(horizontal = 10.dp, vertical = 10.dp),
-            verticalArrangement = Arrangement.spacedBy(5.dp)
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp)
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -1572,16 +1680,16 @@ private fun TeamSelectTile(
                         modifier = Modifier
                             .clip(RoundedCornerShape(4.dp))
                             .background(winAccent)
-                            .padding(horizontal = 5.dp, vertical = 1.dp)
+                            .padding(horizontal = 4.dp, vertical = 2.dp)
                     ) {
                         Text(
-                            text = "+1 PT",
+                            text = "+1",
                             style = MaterialTheme.typography.labelSmall.tabular().copy(
-                                fontSize = 8.5.sp,
-                                letterSpacing = 0.4.sp
+                                fontSize = 11.sp,
+                                letterSpacing = 0.2.sp
                             ),
                             color = c.onAccent,
-                            fontWeight = FontWeight.Black
+                            fontWeight = FontWeight.Bold
                         )
                     }
                 }
@@ -1610,6 +1718,7 @@ private fun PlayerBallRow(name: String, ballNumber: Int, muted: Boolean) {
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun RoundEditorDialog(
     round: RoundMatch,
@@ -1629,6 +1738,8 @@ private fun RoundEditorDialog(
     var idleIds by remember(round.id) { mutableStateOf(round.allIdlePlayerIds.toList()) }
     var breakerId by remember(round.id) { mutableStateOf(round.breakerId) }
     var winnerTeam by remember(round.id) { mutableStateOf(round.winnerTeam) }
+    var tags by remember(round.id) { mutableStateOf(round.tags) }
+    var tagTargets by remember(round.id) { mutableStateOf(round.tagTargets) }
     var selectedSlot by remember(round.id) { mutableStateOf<Pair<Int, Int>?>(null) }
 
     fun nameOf(id: String) = playersById[id]?.name ?: "?"
@@ -1675,7 +1786,9 @@ private fun RoundEditorDialog(
             border = BorderStroke(1.dp, c.cardBorderStrong)
         ) {
             Column(
-                modifier = Modifier.padding(16.dp),
+                modifier = Modifier
+                    .padding(16.dp)
+                    .verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 Row(
@@ -1689,7 +1802,7 @@ private fun RoundEditorDialog(
                         color = accent
                     )
                     if (canDelete) {
-                        IconButton(onClick = onDelete, modifier = Modifier.size(30.dp)) {
+                        IconButton(onClick = onDelete, modifier = Modifier.size(40.dp)) {
                             Icon(
                                 Icons.Outlined.Delete,
                                 contentDescription = "Delete round",
@@ -1779,6 +1892,119 @@ private fun RoundEditorDialog(
                     }
                 }
 
+                SubtleDivider()
+                Text("QUICK TAGS", style = MaterialTheme.typography.labelSmall, color = c.gold)
+                FlowRow(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    QUICK_MATCH_TAGS.forEach { tag ->
+                        val active = tags.any { normalizeMatchTag(it) == tag }
+                        Surface(
+                            shape = RoundedCornerShape(4.dp),
+                            color = if (active) c.goldSoft else c.inputBg,
+                            border = BorderStroke(1.dp, if (active) c.gold else c.cardBorder),
+                            onClick = {
+                                if (active) {
+                                    tags = tags.filterNot { normalizeMatchTag(it) == tag }
+                                    tagTargets = tagTargets.filterKeys { normalizeMatchTag(it) != tag }
+                                } else {
+                                    val draftRound = round.copy(
+                                        teamA = teamA,
+                                        teamB = teamB,
+                                        teamC = teamC,
+                                        winnerTeam = winnerTeam
+                                    )
+                                    val pool = tagCandidatePlayers(draftRound, tag)
+                                    val defaults = when {
+                                        tag in TEAM_DEFAULT_TAGS -> pool
+                                        pool.isNotEmpty() -> listOf(pool.first())
+                                        else -> emptyList()
+                                    }
+                                    tags = tags + tag
+                                    tagTargets = tagTargets.toMutableMap().apply {
+                                        if (defaults.isNotEmpty()) put(tag, defaults)
+                                    }
+                                }
+                            }
+                        ) {
+                            Text(
+                                text = tag,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = if (active) c.gold else c.textSecondary,
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                            )
+                        }
+                    }
+                }
+
+                if (tags.isNotEmpty()) {
+                    val draftRound = round.copy(
+                        teamA = teamA,
+                        teamB = teamB,
+                        teamC = teamC,
+                        winnerTeam = winnerTeam,
+                        tags = tags,
+                        tagTargets = tagTargets
+                    )
+                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        tags.forEach { rawTag ->
+                            val norm = normalizeMatchTag(rawTag)
+                            val pool = tagCandidatePlayers(draftRound, norm)
+                            val currentTargets = draftRound.attributedPlayersFor(rawTag)
+                            val allSelected = pool.size >= 2 && pool.all { it in currentTargets }
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .background(c.inputBg)
+                                    .padding(horizontal = 8.dp, vertical = 4.dp)
+                                    .horizontalScroll(rememberScrollState()),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                Text("$norm:", style = MaterialTheme.typography.labelSmall, color = c.gold)
+                                pool.forEach { pid ->
+                                    val sel = !allSelected && pid in currentTargets
+                                    Surface(
+                                        shape = RoundedCornerShape(4.dp),
+                                        color = if (sel) accent else c.cardRaised,
+                                        border = BorderStroke(1.dp, if (sel) accent else c.cardBorder),
+                                        onClick = {
+                                            tagTargets = tagTargets.toMutableMap().apply { put(norm, listOf(pid)) }
+                                        }
+                                    ) {
+                                        Text(
+                                            text = nameOf(pid).uppercase(),
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = if (sel) c.onAccent else c.textSecondary,
+                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                                        )
+                                    }
+                                }
+                                if (pool.size >= 2) {
+                                    Surface(
+                                        shape = RoundedCornerShape(4.dp),
+                                        color = if (allSelected) c.gold else c.cardRaised,
+                                        border = BorderStroke(1.dp, if (allSelected) c.gold else c.cardBorder),
+                                        onClick = {
+                                            tagTargets = tagTargets.toMutableMap().apply { put(norm, pool) }
+                                        }
+                                    ) {
+                                        Text(
+                                            text = "BOTH",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = if (allSelected) c.onGold else c.textSecondary,
+                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.End
@@ -1797,14 +2023,16 @@ private fun RoundEditorDialog(
                                     idlePlayerId = idleIds.singleOrNull(),
                                     idlePlayerIds = idleIds,
                                     breakerId = breakerId?.takeIf { it in (teamA + teamB + teamC) },
-                                    winnerTeam = winnerTeam
+                                    winnerTeam = winnerTeam,
+                                    tags = tags,
+                                    tagTargets = tagTargets
                                 )
                             )
                         },
                         colors = ButtonDefaults.buttonColors(containerColor = accent, contentColor = c.onAccent),
-                        shape = RoundedCornerShape(10.dp)
+                        shape = RoundedCornerShape(8.dp)
                     ) {
-                        Text("SAVE", fontWeight = FontWeight.Black)
+                        Text("SAVE", fontWeight = FontWeight.Bold)
                     }
                 }
             }
@@ -1841,9 +2069,9 @@ private fun EditableTeamRow(
                 onClick = { onTapSlot(slot) }
             ) {
                 Row(
-                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 9.dp),
+                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     PoolBallAvatar(ballNumber = ballOf(pid), sizeDp = 17)
                     Text(

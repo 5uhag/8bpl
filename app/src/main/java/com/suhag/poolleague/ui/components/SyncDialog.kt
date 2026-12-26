@@ -77,7 +77,7 @@ fun SyncSessionDialog(
             border = BorderStroke(1.dp, c.cardBorderStrong)
         ) {
             Column(
-                modifier = Modifier.padding(18.dp),
+                modifier = Modifier.padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 // Header
@@ -92,7 +92,7 @@ fun SyncSessionDialog(
                     ) {
                         Box(
                             modifier = Modifier
-                                .size(9.dp)
+                                .size(8.dp)
                                 .clip(CircleShape)
                                 .background(
                                     when {
@@ -104,11 +104,11 @@ fun SyncSessionDialog(
                         )
                         Text(
                             text = "SYNC SESSION",
-                            style = MaterialTheme.typography.titleMedium.copy(letterSpacing = 1.sp),
+                            style = MaterialTheme.typography.titleMedium.copy(letterSpacing = 0.5.sp),
                             color = c.textPrimary
                         )
                     }
-                    IconButton(onClick = onDismiss, modifier = Modifier.size(28.dp)) {
+                    IconButton(onClick = onDismiss, modifier = Modifier.size(40.dp)) {
                         Icon(Icons.Outlined.Close, contentDescription = "Close", tint = c.textSecondary, modifier = Modifier.size(18.dp))
                     }
                 }
@@ -120,7 +120,7 @@ fun SyncSessionDialog(
                         .clip(RoundedCornerShape(8.dp))
                         .background(c.inputBg)
                         .border(1.dp, c.cardBorder, RoundedCornerShape(8.dp))
-                        .padding(horizontal = 10.dp, vertical = 8.dp),
+                        .padding(horizontal = 12.dp, vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
@@ -174,7 +174,7 @@ fun SyncSessionDialog(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .height(48.dp),
-                            shape = RoundedCornerShape(10.dp),
+                            shape = RoundedCornerShape(8.dp),
                             colors = ButtonDefaults.buttonColors(
                                 containerColor = c.accent,
                                 contentColor = c.onAccent
@@ -182,7 +182,7 @@ fun SyncSessionDialog(
                         ) {
                             Icon(Icons.Outlined.Wifi, contentDescription = null, modifier = Modifier.size(18.dp))
                             Spacer(Modifier.width(8.dp))
-                            Text("HOST SESSION", style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Black))
+                            Text("HOST SESSION", style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold))
                         }
 
                         SubtleDivider()
@@ -201,7 +201,7 @@ fun SyncSessionDialog(
                                 singleLine = true,
                                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                                 colors = poolTextFieldColors(),
-                                shape = RoundedCornerShape(10.dp),
+                                shape = RoundedCornerShape(8.dp),
                                 textStyle = MaterialTheme.typography.titleMedium.tabular().copy(
                                     letterSpacing = 3.sp,
                                     textAlign = TextAlign.Center
@@ -212,14 +212,14 @@ fun SyncSessionDialog(
                                 onClick = { onJoin(pinInput, if (showManualIp) manualIp else "") },
                                 enabled = pinInput.length == 4 && !syncState.isSyncing,
                                 modifier = Modifier.height(52.dp),
-                                shape = RoundedCornerShape(10.dp),
+                                shape = RoundedCornerShape(8.dp),
                                 colors = ButtonDefaults.buttonColors(
                                     containerColor = c.cardRaised,
                                     contentColor = c.textPrimary
                                 ),
                                 border = BorderStroke(1.dp, c.cardBorderStrong)
                             ) {
-                                Text("JOIN", fontWeight = FontWeight.Black)
+                                Text("JOIN", fontWeight = FontWeight.Bold)
                             }
                         }
 
@@ -243,7 +243,7 @@ fun SyncSessionDialog(
                                 label = { Text("Host IP (e.g. 192.168.43.1)") },
                                 singleLine = true,
                                 colors = poolTextFieldColors(),
-                                shape = RoundedCornerShape(10.dp),
+                                shape = RoundedCornerShape(8.dp),
                                 textStyle = MaterialTheme.typography.bodyMedium.tabular(),
                                 modifier = Modifier.fillMaxWidth()
                             )
@@ -264,7 +264,7 @@ fun SyncSessionDialog(
                                 .clip(RoundedCornerShape(12.dp))
                                 .background(c.goldSoft)
                                 .border(1.dp, c.goldBorder.copy(alpha = 0.6f), RoundedCornerShape(12.dp))
-                                .padding(vertical = 14.dp, horizontal = 12.dp),
+                                .padding(vertical = 16.dp, horizontal = 12.dp),
                             horizontalAlignment = Alignment.CenterHorizontally
                         ) {
                             Text("JOIN PIN", style = MaterialTheme.typography.labelSmall, color = c.gold)
@@ -277,13 +277,13 @@ fun SyncSessionDialog(
                                 ),
                                 color = c.textPrimary
                             )
-                            Spacer(Modifier.height(6.dp))
+                            Spacer(Modifier.height(8.dp))
                             Text(
                                 text = "Host IP: ${syncState.hostIp}:${syncState.port}",
                                 style = MaterialTheme.typography.bodySmall.tabular(),
                                 color = c.textSecondary
                             )
-                            Spacer(Modifier.height(2.dp))
+                            Spacer(Modifier.height(4.dp))
                             Text(
                                 text = "Peers linked: ${syncState.connectedPeers}",
                                 style = MaterialTheme.typography.labelSmall.tabular(),
@@ -295,8 +295,8 @@ fun SyncSessionDialog(
                             onClick = onSyncAll,
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .height(46.dp),
-                            shape = RoundedCornerShape(10.dp),
+                                .height(48.dp),
+                            shape = RoundedCornerShape(8.dp),
                             colors = ButtonDefaults.buttonColors(
                                 containerColor = c.accent,
                                 contentColor = c.onAccent
@@ -304,16 +304,16 @@ fun SyncSessionDialog(
                         ) {
                             Icon(Icons.Outlined.Sync, contentDescription = null, modifier = Modifier.size(18.dp))
                             Spacer(Modifier.width(8.dp))
-                            Text("SYNC ALL DATA", fontWeight = FontWeight.Black)
+                            Text("SYNC ALL DATA", fontWeight = FontWeight.Bold)
                         }
 
                         OutlinedButton(
                             onClick = onDisconnect,
                             modifier = Modifier.fillMaxWidth(),
-                            shape = RoundedCornerShape(10.dp),
+                            shape = RoundedCornerShape(8.dp),
                             border = BorderStroke(1.dp, c.cardBorderStrong)
                         ) {
-                            Text("STOP HOSTING", color = c.danger, fontWeight = FontWeight.Bold)
+                            Text("STOP HOSTING", color = c.danger, fontWeight = FontWeight.SemiBold)
                         }
                     }
 
@@ -346,7 +346,7 @@ fun SyncSessionDialog(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .height(48.dp),
-                            shape = RoundedCornerShape(10.dp),
+                            shape = RoundedCornerShape(8.dp),
                             colors = ButtonDefaults.buttonColors(
                                 containerColor = c.accent,
                                 contentColor = c.onAccent
@@ -354,16 +354,16 @@ fun SyncSessionDialog(
                         ) {
                             Icon(Icons.Outlined.Sync, contentDescription = null, modifier = Modifier.size(18.dp))
                             Spacer(Modifier.width(8.dp))
-                            Text("SYNC ALL DATA", fontWeight = FontWeight.Black)
+                            Text("SYNC ALL DATA", fontWeight = FontWeight.Bold)
                         }
 
                         OutlinedButton(
                             onClick = onDisconnect,
                             modifier = Modifier.fillMaxWidth(),
-                            shape = RoundedCornerShape(10.dp),
+                            shape = RoundedCornerShape(8.dp),
                             border = BorderStroke(1.dp, c.cardBorderStrong)
                         ) {
-                            Text("DISCONNECT", color = c.textSecondary, fontWeight = FontWeight.Bold)
+                            Text("DISCONNECT", color = c.textSecondary, fontWeight = FontWeight.SemiBold)
                         }
                     }
                 }
