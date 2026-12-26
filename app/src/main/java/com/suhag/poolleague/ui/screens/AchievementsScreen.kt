@@ -76,13 +76,14 @@ fun AchievementsScreen(
     val haptic = LocalHapticFeedback.current
 
     var selectedCategory by remember { mutableStateOf(AchievementCategory.ALL) }
+    var selectedTypeFilter by remember { mutableStateOf<AchievementType?>(null) } // null = ALL
     var awardTarget by remember { mutableStateOf<AchievementDef?>(null) }
 
-    val filtered = remember(selectedCategory) {
-        if (selectedCategory == AchievementCategory.ALL) {
-            AchievementsEngine.ALL_ACHIEVEMENTS
-        } else {
-            AchievementsEngine.ALL_ACHIEVEMENTS.filter { it.category == selectedCategory }
+    val filtered = remember(selectedCategory, selectedTypeFilter) {
+        AchievementsEngine.ALL_ACHIEVEMENTS.filter { def ->
+            val catOk = selectedCategory == AchievementCategory.ALL || def.category == selectedCategory
+            val typeOk = selectedTypeFilter == null || def.type == selectedTypeFilter
+            catOk && typeOk
         }
     }
 
@@ -188,7 +189,7 @@ fun AchievementsScreen(
             }
         }
 
-        // Category filter chips
+        // Category filter chips (ALL | CRICKET | F1 | FOOTBALL | CR | MLBB | MC)
         item(key = "categories") {
             Row(
                 modifier = Modifier
@@ -221,6 +222,61 @@ fun AchievementsScreen(
                             color = if (selected) c.onAccent else c.textSecondary,
                             modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
                         )
+                    }
+                }
+            }
+        }
+
+        // Type filter toggle (ALL | AUTO | MANUAL)
+        item(key = "type_toggle") {
+            val autoCount = remember(selectedCategory) {
+                AchievementsEngine.ALL_ACHIEVEMENTS.count {
+                    (selectedCategory == AchievementCategory.ALL || it.category == selectedCategory) &&
+                        it.type == AchievementType.AUTO
+                }
+            }
+            val manualCount = remember(selectedCategory) {
+                AchievementsEngine.ALL_ACHIEVEMENTS.count {
+                    (selectedCategory == AchievementCategory.ALL || it.category == selectedCategory) &&
+                        it.type == AchievementType.MANUAL
+                }
+            }
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(c.card)
+                    .padding(4.dp),
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                listOf(
+                    null to "ALL (${autoCount + manualCount})",
+                    AchievementType.AUTO to "AUTO ($autoCount)",
+                    AchievementType.MANUAL to "MANUAL ($manualCount)"
+                ).forEach { (typeVal, label) ->
+                    val active = selectedTypeFilter == typeVal
+                    Surface(
+                        modifier = Modifier.weight(1f),
+                        shape = RoundedCornerShape(8.dp),
+                        color = if (active) c.gold else androidx.compose.ui.graphics.Color.Transparent,
+                        onClick = {
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            selectedTypeFilter = typeVal
+                        }
+                    ) {
+                        Box(
+                            modifier = Modifier.padding(vertical = 8.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = label,
+                                style = MaterialTheme.typography.labelSmall.tabular().copy(
+                                    fontWeight = if (active) FontWeight.Bold else FontWeight.SemiBold
+                                ),
+                                color = if (active) c.onGold else c.textSecondary,
+                                maxLines = 1
+                            )
+                        }
                     }
                 }
             }
