@@ -102,15 +102,18 @@ object TournamentEngine {
         prizeAmount: Double = 0.0,
         ballNumbers: List<Int?> = emptyList(),
         defendingChampion: String? = null,
+        overseasByKey: Map<String, Boolean> = emptyMap(),
         random: Random = Random.Default
     ): TournamentState {
         val cleanNames = playerNames.map { it.trim() }.filter { it.isNotEmpty() }
         require(cleanNames.size in 4..6) { "Tournament requires 4, 5, or 6 players." }
         val rawPlayers = cleanNames.mapIndexed { idx, name ->
+            val key = name.lowercase(Locale.getDefault())
             Player(
                 id = "p_${idx + 1}_${UUID.randomUUID().toString().take(6)}",
                 name = name,
-                ballNumber = ballNumbers.getOrNull(idx)
+                ballNumber = ballNumbers.getOrNull(idx),
+                isOverseas = overseasByKey[key] == true
             )
         }
         val resolved = resolvePlayerBallNumbers(rawPlayers, defendingChampion)

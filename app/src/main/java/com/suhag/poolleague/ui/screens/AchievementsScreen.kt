@@ -69,6 +69,7 @@ import com.suhag.poolleague.ui.theme.tabular
 fun AchievementsScreen(
     unlocksByAchievement: Map<String, List<AchievementUnlock>>,
     allPlayerNames: List<String>,
+    isReadOnly: Boolean = false,
     onSaveManualPlayers: (achievementId: String, selectedNames: List<String>) -> Unit
 ) {
     val c = PoolTheme.colors
@@ -257,7 +258,7 @@ fun AchievementsScreen(
                     isUnlocked -> c.goldBorder
                     else -> c.cardBorder
                 },
-                onClick = if (isManual) {
+                onClick = if (isManual && !isReadOnly) {
                     {
                         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                         awardTarget = def
