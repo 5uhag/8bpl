@@ -76,6 +76,7 @@ import com.suhag.poolleague.ui.components.SectionHeader
 import com.suhag.poolleague.ui.components.StatusBadge
 import com.suhag.poolleague.ui.components.SubtleDivider
 import com.suhag.poolleague.ui.components.TiebreakerSectionCard
+import com.suhag.poolleague.ui.components.formatPlayerName
 import com.suhag.poolleague.ui.components.poolTextFieldColors
 import com.suhag.poolleague.ui.theme.PoolTheme
 import com.suhag.poolleague.ui.theme.tabular
@@ -84,6 +85,8 @@ import com.suhag.poolleague.ui.theme.tabular
 fun BracketScreen(
     activeTournament: TournamentState?,
     standings: List<StandingRow>,
+    overseasByKey: Map<String, Boolean>,
+    isReadOnlyViewer: Boolean,
     onGoToPlay: () -> Unit,
     onRecordTiebreaker: (String, String, String, String) -> Unit,
     onClearTiebreaker: (String, String) -> Unit,
@@ -144,6 +147,8 @@ fun BracketScreen(
         PrePlayoffSeedingView(
             tournament = activeTournament,
             standings = standings,
+            overseasByKey = overseasByKey,
+            isReadOnlyViewer = isReadOnlyViewer,
             onRecordTiebreaker = onRecordTiebreaker,
             onClearTiebreaker = onClearTiebreaker,
             onStartPlayoffs = { orderedIds, manual -> onStartOrResetPlayoffs(orderedIds, manual) }
@@ -153,6 +158,8 @@ fun BracketScreen(
             tournament = activeTournament,
             standings = standings,
             bracket = bracket,
+            overseasByKey = overseasByKey,
+            isReadOnlyViewer = isReadOnlyViewer,
             onSetPlayoffWinner = onSetPlayoffWinner,
             onResetWithSeeds = { ids, manual -> onStartOrResetPlayoffs(ids, manual) },
             onAwardTrophy = onAwardTrophy,
@@ -167,6 +174,8 @@ fun BracketScreen(
 private fun PrePlayoffSeedingView(
     tournament: TournamentState,
     standings: List<StandingRow>,
+    overseasByKey: Map<String, Boolean>,
+    isReadOnlyViewer: Boolean,
     onRecordTiebreaker: (String, String, String, String) -> Unit,
     onClearTiebreaker: (String, String) -> Unit,
     onStartPlayoffs: (List<String>, Boolean) -> Unit
@@ -239,6 +248,8 @@ private fun PrePlayoffSeedingView(
                     matchups = tiebreakerMatchups,
                     playersById = playersById,
                     ballNumberById = ballById,
+                    overseasByKey = overseasByKey,
+                    isReadOnly = isReadOnlyViewer,
                     onPickWinner = onRecordTiebreaker,
                     onClearWinner = onClearTiebreaker,
                     onSkipManualSeed = { skipManualSeed = true }
@@ -286,7 +297,7 @@ private fun PrePlayoffSeedingView(
                         PoolBallAvatar(ballNumber = ballById[pid] ?: (idx + 1), sizeDp = 20)
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = row.playerName,
+                                text = formatPlayerName(row.playerName, overseasByKey),
                                 style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
                                 color = if (isElim) c.textSecondary else c.textPrimary
                             )
@@ -363,6 +374,7 @@ private fun PrePlayoffSeedingView(
                     haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                     onStartPlayoffs(orderedIds.take(4), manualChanged)
                 },
+                enabled = !isReadOnlyViewer,
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(54.dp),
@@ -402,6 +414,8 @@ private fun ActiveBracketView(
     tournament: TournamentState,
     standings: List<StandingRow>,
     bracket: PlayoffBracket,
+    overseasByKey: Map<String, Boolean>,
+    isReadOnlyViewer: Boolean,
     onSetPlayoffWinner: (PlayoffStage, String) -> Unit,
     onResetWithSeeds: (List<String>, Boolean) -> Unit,
     onAwardTrophy: (Double, Double) -> Unit,
@@ -415,7 +429,7 @@ private fun ActiveBracketView(
 
     val playersById = remember(tournament.players) { tournament.players.associateBy { it.id } }
     val ballById = remember(tournament.players) { TournamentEngine.resolvePlayerBallNumbers(tournament.players) }
-    fun nameOf(id: String?) = id?.let { playersById[it]?.name } ?: "TBD"
+    fun nameOf(id: String?) = id?.let { playersById[it]?.name }?.let { formatPlayerName(it, overseasByKey) } ?: "TBD"
     fun ballOf(id: String?) = id?.let { ballById[it] }
 
     var showReseedDialog by remember { mutableStateOf(false) }
@@ -426,10 +440,10 @@ private fun ActiveBracketView(
         mutableStateOf(if (tournament.runnerUpPrize > 0.0) cleanAmount(tournament.runnerUpPrize) else "")
     }
 
-    val championName = bracket.championId?.let { playersById[it]?.name }
-    val runnerUpName = bracket.runnerUpId?.let { playersById[it]?.name }
-    val thirdName = bracket.thirdPlaceId?.let { playersById[it]?.name }
-    val fourthName = bracket.fourthPlaceId?.let { playersById[it]?.name }
+    val championName = bracket.championId?.let { playersById[it]?.name }?.let { formatPlayerName(it, overseasByKey) }
+    val runnerUpName = bracket.runnerUpId?.let { playersById[it]?.name }?.let { formatPlayerName(it, overseasByKey) }
+    val thirdName = bracket.thirdPlaceId?.let { playersById[it]?.name }?.let { formatPlayerName(it, overseasByKey) }
+    val fourthName = bracket.fourthPlaceId?.let { playersById[it]?.name }?.let { formatPlayerName(it, overseasByKey) }
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
@@ -545,7 +559,7 @@ private fun ActiveBracketView(
                             SubtleDivider()
                             Spacer(Modifier.height(12.dp))
 
-                            if (!tournament.trophyAwarded) {
+                            if (!tournament.trophyAwarded && !isReadOnlyViewer) {
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
                                     horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -597,7 +611,7 @@ private fun ActiveBracketView(
                                         style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold)
                                     )
                                 }
-                            } else {
+                            } else if (tournament.trophyAwarded) {
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
                                     verticalAlignment = Alignment.CenterVertically,
@@ -610,8 +624,10 @@ private fun ActiveBracketView(
                                         Icon(Icons.Outlined.CheckCircle, contentDescription = null, tint = c.win, modifier = Modifier.size(18.dp))
                                         Text("TROPHY AWARDED & SAVED", style = MaterialTheme.typography.labelMedium, color = c.win)
                                     }
-                                    TextButton(onClick = onArchiveAndStartNew) {
-                                        Text("NEW LEAGUE", color = primaryAccent, fontWeight = FontWeight.Bold)
+                                    if (!isReadOnlyViewer) {
+                                        TextButton(onClick = onArchiveAndStartNew) {
+                                            Text("NEW LEAGUE", color = primaryAccent, fontWeight = FontWeight.Bold)
+                                        }
                                     }
                                 }
                             }
@@ -632,19 +648,21 @@ private fun ActiveBracketView(
                                     Spacer(Modifier.width(4.dp))
                                     Text("SHARE", style = MaterialTheme.typography.labelSmall, color = c.textPrimary)
                                 }
-                                OutlinedButton(
-                                    onClick = {
-                                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                        onStartRematch()
-                                    },
-                                    modifier = Modifier.weight(1f),
-                                    shape = RoundedCornerShape(8.dp),
-                                    border = BorderStroke(1.dp, c.cardBorderStrong),
-                                    contentPadding = PaddingValues(vertical = 8.dp)
-                                ) {
-                                    Icon(Icons.Outlined.Replay, contentDescription = null, tint = primaryAccent, modifier = Modifier.size(16.dp))
-                                    Spacer(Modifier.width(4.dp))
-                                    Text("START REMATCH", style = MaterialTheme.typography.labelSmall, color = primaryAccent)
+                                if (!isReadOnlyViewer) {
+                                    OutlinedButton(
+                                        onClick = {
+                                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                            onStartRematch()
+                                        },
+                                        modifier = Modifier.weight(1f),
+                                        shape = RoundedCornerShape(8.dp),
+                                        border = BorderStroke(1.dp, c.cardBorderStrong),
+                                        contentPadding = PaddingValues(vertical = 8.dp)
+                                    ) {
+                                        Icon(Icons.Outlined.Replay, contentDescription = null, tint = primaryAccent, modifier = Modifier.size(16.dp))
+                                        Spacer(Modifier.width(4.dp))
+                                        Text("START REMATCH", style = MaterialTheme.typography.labelSmall, color = primaryAccent)
+                                    }
                                 }
                             }
                         }
@@ -658,19 +676,21 @@ private fun ActiveBracketView(
         item(key = "bracket_header") {
             SectionHeader(
                 title = "IPL Playoff Bracket",
-                trailing = {
-                    OutlinedButton(
-                        onClick = { showReseedDialog = true },
-                        shape = RoundedCornerShape(8.dp),
-                        border = BorderStroke(1.dp, c.cardBorderStrong),
-                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
-                        modifier = Modifier.height(30.dp)
-                    ) {
-                        Icon(Icons.Outlined.Refresh, contentDescription = null, tint = primaryAccent, modifier = Modifier.size(14.dp))
-                        Spacer(Modifier.width(4.dp))
-                        Text("RE-SEED", style = MaterialTheme.typography.labelSmall, color = primaryAccent)
+                trailing = if (!isReadOnlyViewer) {
+                    {
+                        OutlinedButton(
+                            onClick = { showReseedDialog = true },
+                            shape = RoundedCornerShape(8.dp),
+                            border = BorderStroke(1.dp, c.cardBorderStrong),
+                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                            modifier = Modifier.height(30.dp)
+                        ) {
+                            Icon(Icons.Outlined.Refresh, contentDescription = null, tint = primaryAccent, modifier = Modifier.size(14.dp))
+                            Spacer(Modifier.width(4.dp))
+                            Text("RE-SEED", style = MaterialTheme.typography.labelSmall, color = primaryAccent)
+                        }
                     }
-                }
+                } else null
             )
             Spacer(Modifier.height(4.dp))
         }
@@ -690,8 +710,10 @@ private fun ActiveBracketView(
                 ballOf = ::ballOf,
                 accentColor = c.gold,
                 onPickWinner = { pid ->
-                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                    onSetPlayoffWinner(PlayoffStage.QUALIFIER_1, pid)
+                    if (!isReadOnlyViewer) {
+                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        onSetPlayoffWinner(PlayoffStage.QUALIFIER_1, pid)
+                    }
                 }
             )
         }
@@ -723,8 +745,10 @@ private fun ActiveBracketView(
                 ballOf = ::ballOf,
                 accentColor = c.info,
                 onPickWinner = { pid ->
-                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                    onSetPlayoffWinner(PlayoffStage.ELIMINATOR, pid)
+                    if (!isReadOnlyViewer) {
+                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        onSetPlayoffWinner(PlayoffStage.ELIMINATOR, pid)
+                    }
                 }
             )
         }
@@ -756,8 +780,10 @@ private fun ActiveBracketView(
                 ballOf = ::ballOf,
                 accentColor = c.win,
                 onPickWinner = { pid ->
-                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                    onSetPlayoffWinner(PlayoffStage.QUALIFIER_2, pid)
+                    if (!isReadOnlyViewer) {
+                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        onSetPlayoffWinner(PlayoffStage.QUALIFIER_2, pid)
+                    }
                 }
             )
         }
@@ -787,8 +813,10 @@ private fun ActiveBracketView(
                 accentColor = c.gold,
                 isFinal = true,
                 onPickWinner = { pid ->
-                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                    onSetPlayoffWinner(PlayoffStage.GRAND_FINAL, pid)
+                    if (!isReadOnlyViewer) {
+                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                        onSetPlayoffWinner(PlayoffStage.GRAND_FINAL, pid)
+                    }
                 }
             )
         }
@@ -819,7 +847,7 @@ private fun ActiveBracketView(
                                 ) {
                                     RankCircle(rank = finalRank, sizeDp = 22)
                                     Text(
-                                        text = playersById[pid]?.name ?: "?",
+                                        text = playersById[pid]?.name?.let { formatPlayerName(it, overseasByKey) } ?: "?",
                                         style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold),
                                         color = c.textPrimary
                                     )

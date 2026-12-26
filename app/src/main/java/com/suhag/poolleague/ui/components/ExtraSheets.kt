@@ -22,15 +22,25 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.Lock
+import androidx.compose.material.icons.outlined.LockOpen
+import androidx.compose.material.icons.outlined.SwapHoriz
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -42,15 +52,18 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
+import androidx.compose.foundation.layout.PaddingValues
 import com.suhag.poolleague.data.H2HComparison
 import com.suhag.poolleague.data.PairStat
 import com.suhag.poolleague.data.PlayerAchievementSummary
 import com.suhag.poolleague.data.PlayerChemistry
+import com.suhag.poolleague.data.TamperLockSettings
 import com.suhag.poolleague.ui.theme.PoolTheme
 import com.suhag.poolleague.ui.theme.tabular
 
@@ -114,14 +127,18 @@ fun StreakBadge(
 @Composable
 fun PlayerChemistrySheet(
     chemistry: PlayerChemistry,
-    ballNumberById: Map<String, Int>,
+    isOverseas: Boolean = false,
+    overseasByKey: Map<String, Boolean> = emptyMap(),
     isCareerView: Boolean = false,
+    isReadOnly: Boolean = false,
     achievementSummary: PlayerAchievementSummary? = null,
+    onTransferStatus: ((playerName: String, toOverseas: Boolean) -> Unit)? = null,
     onDismiss: () -> Unit
 ) {
     val c = PoolTheme.colors
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val unbeaten = chemistry.opponentBreakdown.none { it.losses > 0 } && chemistry.totalWins > 0
+    var confirmTransfer by remember { mutableStateOf(false) }
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -144,40 +161,40 @@ fun PlayerChemistrySheet(
                 .padding(start = 16.dp, end = 16.dp, bottom = 28.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            // Header
+            // Header (NO permanent ball avatar — balls vary per session)
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    modifier = Modifier.weight(1f)
-                ) {
-                    PoolBallAvatar(
-                        ballNumber = ballNumberById[chemistry.playerId] ?: (kotlin.math.abs(chemistry.playerName.hashCode()) % 8 + 1),
-                        sizeDp = 38
-                    )
-                    Column {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            Text(
-                                text = chemistry.playerName,
-                                style = MaterialTheme.typography.headlineSmall,
-                                color = c.textPrimary,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.weight(1f, fill = false)
-                            )
-                            StreakBadge(chemistry.currentStreak)
-                        }
+                Column(modifier = Modifier.weight(1f)) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Text(
+                            text = formatPlayerName(chemistry.playerName, isOverseas),
+                            style = MaterialTheme.typography.headlineSmall,
+                            color = c.textPrimary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false)
+                        )
+                        StreakBadge(chemistry.currentStreak)
+                    }
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
                         Text(
                             text = if (isCareerView) "PLAYER CAREER CARD" else "TONIGHT'S CHEMISTRY",
                             style = MaterialTheme.typography.labelSmall,
                             color = c.gold
+                        )
+                        StatusBadge(
+                            text = if (isOverseas) "OVERSEAS" else "NATIVE",
+                            textColor = if (isOverseas) c.gold else c.textSecondary,
+                            bgColor = if (isOverseas) c.goldSoft else c.cardRaised
                         )
                     }
                 }
@@ -196,6 +213,25 @@ fun PlayerChemistrySheet(
                     IconButton(onClick = onDismiss, modifier = Modifier.size(40.dp)) {
                         Icon(Icons.Outlined.Close, contentDescription = "Close", tint = c.textSecondary, modifier = Modifier.size(18.dp))
                     }
+                }
+            }
+
+            // Transfer between NATIVE <-> OVERSEAS
+            if (!isReadOnly && onTransferStatus != null) {
+                OutlinedButton(
+                    onClick = { confirmTransfer = true },
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(8.dp),
+                    border = BorderStroke(1.dp, c.cardBorderStrong),
+                    contentPadding = PaddingValues(vertical = 8.dp)
+                ) {
+                    Icon(Icons.Outlined.SwapHoriz, contentDescription = null, tint = c.gold, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        text = if (isOverseas) "TRANSFER TO NATIVE" else "TRANSFER TO OVERSEAS",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = c.textPrimary
+                    )
                 }
             }
 
@@ -277,7 +313,7 @@ fun PlayerChemistrySheet(
                     stat = chemistry.bestPartner,
                     emptyText = "—",
                     accent = c.gold,
-                    ballNumber = chemistry.bestPartner?.let { ballNumberById[it.otherPlayerId] ?: (kotlin.math.abs(it.otherPlayerName.hashCode()) % 8 + 1) },
+                    overseasByKey = overseasByKey,
                     modifier = Modifier.weight(1f)
                 )
                 RivalryTile(
@@ -285,7 +321,7 @@ fun PlayerChemistrySheet(
                     stat = chemistry.favoriteVictim,
                     emptyText = "—",
                     accent = c.textPrimary,
-                    ballNumber = chemistry.favoriteVictim?.let { ballNumberById[it.otherPlayerId] ?: (kotlin.math.abs(it.otherPlayerName.hashCode()) % 8 + 1) },
+                    overseasByKey = overseasByKey,
                     modifier = Modifier.weight(1f)
                 )
                 RivalryTile(
@@ -293,7 +329,7 @@ fun PlayerChemistrySheet(
                     stat = chemistry.nemesis,
                     emptyText = if (unbeaten) "None — Unbeaten" else "No Nemesis",
                     accent = if (chemistry.nemesis != null) c.danger else c.textSecondary,
-                    ballNumber = chemistry.nemesis?.let { ballNumberById[it.otherPlayerId] ?: (kotlin.math.abs(it.otherPlayerName.hashCode()) % 8 + 1) },
+                    overseasByKey = overseasByKey,
                     modifier = Modifier.weight(1f)
                 )
             }
@@ -307,10 +343,7 @@ fun PlayerChemistrySheet(
                 ) {
                     Column(modifier = Modifier.padding(12.dp)) {
                         chemistry.partnerBreakdown.forEachIndexed { idx, ps ->
-                            H2HRow(
-                                ps,
-                                ballNumberById[ps.otherPlayerId] ?: (kotlin.math.abs(ps.otherPlayerName.hashCode()) % 8 + 1)
-                            )
+                            H2HRow(ps, overseasByKey)
                             if (idx < chemistry.partnerBreakdown.lastIndex) SubtleDivider(Modifier.padding(vertical = 8.dp))
                         }
                     }
@@ -326,10 +359,7 @@ fun PlayerChemistrySheet(
                 ) {
                     Column(modifier = Modifier.padding(12.dp)) {
                         chemistry.opponentBreakdown.forEachIndexed { idx, ps ->
-                            H2HRow(
-                                ps,
-                                ballNumberById[ps.otherPlayerId] ?: (kotlin.math.abs(ps.otherPlayerName.hashCode()) % 8 + 1)
-                            )
+                            H2HRow(ps, overseasByKey)
                             if (idx < chemistry.opponentBreakdown.lastIndex) SubtleDivider(Modifier.padding(vertical = 8.dp))
                         }
                     }
@@ -344,6 +374,49 @@ fun PlayerChemistrySheet(
                 )
             }
         }
+    }
+
+    if (confirmTransfer && onTransferStatus != null) {
+        val toOverseas = !isOverseas
+        AlertDialog(
+            onDismissRequest = { confirmTransfer = false },
+            containerColor = c.card,
+            title = {
+                Text(
+                    text = if (toOverseas) "Transfer to Overseas?" else "Transfer to Native?",
+                    style = MaterialTheme.typography.titleMedium,
+                    color = c.textPrimary
+                )
+            },
+            text = {
+                Text(
+                    text = if (toOverseas) {
+                        "Mark ${chemistry.playerName} as OVERSEAS ✈️ across active matches, leaderboard, and career cards."
+                    } else {
+                        "Mark ${chemistry.playerName} as NATIVE across active matches, leaderboard, and career cards."
+                    },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = c.textSecondary
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        onTransferStatus(chemistry.playerName, toOverseas)
+                        confirmTransfer = false
+                    },
+                    shape = RoundedCornerShape(8.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = c.gold, contentColor = c.onGold)
+                ) {
+                    Text("TRANSFER", fontWeight = FontWeight.Bold)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmTransfer = false }) {
+                    Text("CANCEL", color = c.textSecondary)
+                }
+            }
+        )
     }
 }
 
@@ -375,7 +448,7 @@ private fun RivalryTile(
     stat: PairStat?,
     emptyText: String,
     accent: Color,
-    ballNumber: Int?,
+    overseasByKey: Map<String, Boolean>,
     modifier: Modifier = Modifier
 ) {
     val c = PoolTheme.colors
@@ -396,9 +469,8 @@ private fun RivalryTile(
             overflow = TextOverflow.Ellipsis
         )
         if (stat != null) {
-            ballNumber?.let { PoolBallAvatar(ballNumber = it, sizeDp = 18) }
             Text(
-                text = stat.otherPlayerName,
+                text = formatPlayerName(stat.otherPlayerName, overseasByKey),
                 style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold),
                 color = c.textPrimary,
                 maxLines = 1,
@@ -425,27 +497,21 @@ private fun RivalryTile(
 }
 
 @Composable
-private fun H2HRow(stat: PairStat, ballNumber: Int) {
+private fun H2HRow(stat: PairStat, overseasByKey: Map<String, Boolean>) {
     val c = PoolTheme.colors
     Row(
         modifier = Modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween
     ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        Text(
+            text = formatPlayerName(stat.otherPlayerName, overseasByKey),
+            style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
+            color = c.textPrimary,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f)
-        ) {
-            PoolBallAvatar(ballNumber = ballNumber, sizeDp = 20)
-            Text(
-                text = stat.otherPlayerName,
-                style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
-                color = c.textPrimary,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-        }
+        )
         Row(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp)
@@ -750,6 +816,141 @@ fun RulesReferenceSheet(onDismiss: () -> Unit) {
                             text = body,
                             style = MaterialTheme.typography.bodySmall,
                             color = c.textSecondary
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+/**
+ * Offline tamper-lock dialog triggered via long-press on the RANKS / HISTORY header.
+ * Freezes All-Time Leaderboard manual edits, History deletions, and final-order overrides.
+ * Supports simple one-tap toggle or an optional 4-digit PIN.
+ */
+@Composable
+fun TamperLockDialog(
+    settings: TamperLockSettings,
+    onSetLock: (locked: Boolean, pin: String) -> Unit,
+    onDismiss: () -> Unit
+) {
+    val c = PoolTheme.colors
+    var pinInput by remember { mutableStateOf("") }
+    var errorText by remember { mutableStateOf<String?>(null) }
+
+    Dialog(onDismissRequest = onDismiss) {
+        Surface(
+            shape = RoundedCornerShape(16.dp),
+            color = c.card,
+            border = BorderStroke(1.dp, c.cardBorderStrong)
+        ) {
+            Column(
+                modifier = Modifier.padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Icon(
+                            imageVector = if (settings.isLocked) Icons.Outlined.Lock else Icons.Outlined.LockOpen,
+                            contentDescription = null,
+                            tint = if (settings.isLocked) c.gold else c.textSecondary,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Text(
+                            text = if (settings.isLocked) "UNLOCK EDITS" else "LOCK EDITS",
+                            style = MaterialTheme.typography.titleMedium.copy(letterSpacing = 0.5.sp),
+                            color = if (settings.isLocked) c.gold else c.textPrimary
+                        )
+                    }
+                    IconButton(onClick = onDismiss, modifier = Modifier.size(40.dp)) {
+                        Icon(Icons.Outlined.Close, contentDescription = "Close", tint = c.textSecondary, modifier = Modifier.size(18.dp))
+                    }
+                }
+
+                Text(
+                    text = if (settings.isLocked) {
+                        if (settings.pin.isNotEmpty()) {
+                            "Enter the 4-digit PIN to re-enable Leaderboard edits, History deletes, and order overrides."
+                        } else {
+                            "Unlock to re-enable Leaderboard edits, History deletes, and order overrides."
+                        }
+                    } else {
+                        "Freeze All-Time Leaderboard manual edits, History deletions, and final-order overrides on this phone."
+                    },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = c.textSecondary
+                )
+
+                val showPinField = (!settings.isLocked) || settings.pin.isNotEmpty()
+                if (showPinField) {
+                    OutlinedTextField(
+                        value = pinInput,
+                        onValueChange = {
+                            pinInput = it.filter(Char::isDigit).take(4)
+                            errorText = null
+                        },
+                        label = {
+                            Text(if (settings.isLocked) "4-digit PIN" else "Optional 4-digit PIN")
+                        },
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
+                        colors = poolTextFieldColors(),
+                        shape = RoundedCornerShape(8.dp),
+                        textStyle = MaterialTheme.typography.titleMedium.tabular().copy(
+                            letterSpacing = 4.sp,
+                            textAlign = TextAlign.Center
+                        ),
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+
+                errorText?.let { err ->
+                    Text(err, style = MaterialTheme.typography.bodySmall, color = c.danger)
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.End
+                ) {
+                    TextButton(onClick = onDismiss) {
+                        Text("CANCEL", color = c.textSecondary)
+                    }
+                    Spacer(Modifier.width(8.dp))
+                    Button(
+                        onClick = {
+                            if (settings.isLocked) {
+                                if (settings.pin.isNotEmpty() && pinInput != settings.pin) {
+                                    errorText = "Incorrect PIN"
+                                } else {
+                                    onSetLock(false, "")
+                                    onDismiss()
+                                }
+                            } else {
+                                if (pinInput.isNotEmpty() && pinInput.length != 4) {
+                                    errorText = "Use 4 digits or leave blank"
+                                } else {
+                                    onSetLock(true, pinInput)
+                                    onDismiss()
+                                }
+                            }
+                        },
+                        shape = RoundedCornerShape(8.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = if (settings.isLocked) c.accent else c.gold,
+                            contentColor = if (settings.isLocked) c.onAccent else c.onGold
+                        )
+                    ) {
+                        Text(
+                            text = if (settings.isLocked) "UNLOCK" else "LOCK",
+                            fontWeight = FontWeight.Bold
                         )
                     }
                 }

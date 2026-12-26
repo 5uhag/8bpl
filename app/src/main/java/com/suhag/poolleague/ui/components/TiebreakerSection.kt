@@ -54,6 +54,8 @@ fun TiebreakerSectionCard(
     matchups: List<TiebreakerMatch>,
     playersById: Map<String, Player>,
     ballNumberById: Map<String, Int>,
+    overseasByKey: Map<String, Boolean> = emptyMap(),
+    isReadOnly: Boolean = false,
     onPickWinner: (playerAId: String, playerBId: String, winnerId: String, reason: String) -> Unit,
     onClearWinner: (playerAId: String, playerBId: String) -> Unit,
     onSkipManualSeed: (() -> Unit)? = null,
@@ -121,8 +123,8 @@ fun TiebreakerSectionCard(
         Spacer(Modifier.height(12.dp))
         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
             matchups.forEach { tb ->
-                val nameA = playersById[tb.playerAId]?.name ?: "?"
-                val nameB = playersById[tb.playerBId]?.name ?: "?"
+                val nameA = playersById[tb.playerAId]?.name?.let { formatPlayerName(it, overseasByKey) } ?: "?"
+                val nameB = playersById[tb.playerBId]?.name?.let { formatPlayerName(it, overseasByKey) } ?: "?"
                 val ballA = ballNumberById[tb.playerAId]
                 val ballB = ballNumberById[tb.playerBId]
                 val isResolved = tb.winnerId != null
@@ -138,7 +140,7 @@ fun TiebreakerSectionCard(
                             textColor = if (isResolved) c.textSecondary else c.gold,
                             bgColor = if (isResolved) c.cardRaised else c.card
                         )
-                        if (isResolved) {
+                        if (isResolved && !isReadOnly) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 // Swap winner in one tap
                                 val otherWinner = if (tb.winnerId == tb.playerAId) tb.playerBId else tb.playerAId
@@ -172,7 +174,7 @@ fun TiebreakerSectionCard(
                                     )
                                 }
                             }
-                        } else {
+                        } else if (!isResolved && !isReadOnly) {
                             Text("TAP WINNER", style = MaterialTheme.typography.labelSmall, color = c.textMuted)
                         }
                     }
@@ -187,6 +189,7 @@ fun TiebreakerSectionCard(
                             ballNumber = ballA,
                             isWinner = tb.winnerId == tb.playerAId,
                             isLoser = isResolved && tb.winnerId != tb.playerAId,
+                            enabled = !isReadOnly,
                             onClick = {
                                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                 onPickWinner(tb.playerAId, tb.playerBId, tb.playerAId, tb.reason)
@@ -211,6 +214,7 @@ fun TiebreakerSectionCard(
                             ballNumber = ballB,
                             isWinner = tb.winnerId == tb.playerBId,
                             isLoser = isResolved && tb.winnerId != tb.playerBId,
+                            enabled = !isReadOnly,
                             onClick = {
                                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                 onPickWinner(tb.playerAId, tb.playerBId, tb.playerBId, tb.reason)
@@ -230,6 +234,7 @@ private fun TiebreakerPlayerButton(
     ballNumber: Int?,
     isWinner: Boolean,
     isLoser: Boolean,
+    enabled: Boolean = true,
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -255,6 +260,7 @@ private fun TiebreakerPlayerButton(
 
     Surface(
         modifier = modifier,
+        enabled = enabled,
         shape = RoundedCornerShape(8.dp),
         color = bg,
         border = BorderStroke(if (isWinner) 1.5.dp else 1.dp, border),

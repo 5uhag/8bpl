@@ -32,6 +32,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -61,6 +63,7 @@ fun SyncSessionDialog(
     syncState: SyncUiState,
     onDismiss: () -> Unit,
     onHost: () -> Unit,
+    onToggleHostOnlyEdit: (Boolean) -> Unit,
     onJoin: (pin: String, manualIp: String) -> Unit,
     onSyncAll: () -> Unit,
     onDisconnect: () -> Unit
@@ -305,6 +308,42 @@ fun SyncSessionDialog(
                             Icon(Icons.Outlined.Sync, contentDescription = null, modifier = Modifier.size(18.dp))
                             Spacer(Modifier.width(8.dp))
                             Text("SYNC ALL DATA", fontWeight = FontWeight.Bold)
+                        }
+
+                        // Host-only edit mode toggle (clients become READ-ONLY viewers)
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(8.dp))
+                                .background(c.inputBg)
+                                .border(1.dp, c.cardBorder, RoundedCornerShape(8.dp))
+                                .padding(horizontal = 12.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = "HOST-ONLY EDIT MODE",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = if (syncState.hostOnlyEdit) c.gold else c.textPrimary
+                                )
+                                Text(
+                                    text = "Viewers get live updates in READ-ONLY mode",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = c.textMuted
+                                )
+                            }
+                            Spacer(Modifier.width(8.dp))
+                            Switch(
+                                checked = syncState.hostOnlyEdit,
+                                onCheckedChange = onToggleHostOnlyEdit,
+                                colors = SwitchDefaults.colors(
+                                    checkedThumbColor = c.onGold,
+                                    checkedTrackColor = c.gold,
+                                    uncheckedThumbColor = c.textSecondary,
+                                    uncheckedTrackColor = c.cardRaised
+                                )
+                            )
                         }
 
                         OutlinedButton(

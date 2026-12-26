@@ -4,8 +4,10 @@ import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -32,6 +34,7 @@ import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.Leaderboard
+import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -68,20 +71,20 @@ import com.suhag.poolleague.data.EarnedAwards
 import com.suhag.poolleague.data.FinalPlacement
 import com.suhag.poolleague.data.PlayerChemistry
 import com.suhag.poolleague.data.StandingRow
+import com.suhag.poolleague.data.TamperLockSettings
 import com.suhag.poolleague.data.TournamentEngine
 import com.suhag.poolleague.data.TournamentSnapshot
 import com.suhag.poolleague.data.TournamentState
-import com.suhag.poolleague.ui.components.BallPickerDialog
 import com.suhag.poolleague.ui.components.CompactTrophyStrip
 import com.suhag.poolleague.ui.components.FeltCard
 import com.suhag.poolleague.ui.components.PlainRankText
 import com.suhag.poolleague.ui.components.PoolBallAvatar
-import com.suhag.poolleague.ui.components.RankCircle
 import com.suhag.poolleague.ui.components.RankRewardBadge
 import com.suhag.poolleague.ui.components.SectionHeader
 import com.suhag.poolleague.ui.components.StatusBadge
 import com.suhag.poolleague.ui.components.StreakBadge
 import com.suhag.poolleague.ui.components.SubtleDivider
+import com.suhag.poolleague.ui.components.formatPlayerName
 import com.suhag.poolleague.ui.components.formatRupees
 import com.suhag.poolleague.ui.components.formatWinPct
 import com.suhag.poolleague.ui.components.poolTextFieldColors
@@ -96,6 +99,7 @@ private enum class LeaderboardSegment {
     HISTORY
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun LeaderboardScreen(
     activeTournament: TournamentState?,
@@ -106,7 +110,10 @@ fun LeaderboardScreen(
     history: List<TournamentSnapshot>,
     earnedAwardsByPlayer: Map<String, EarnedAwards>,
     allTimeHistoryRows: List<AggregatedHistoryRow>,
-    defendingChampionName: String?,
+    overseasByKey: Map<String, Boolean>,
+    tamperLock: TamperLockSettings,
+    isReadOnlyViewer: Boolean,
+    onRequestTamperLock: () -> Unit,
     onOpenPlayerChemistry: (PlayerChemistry, Boolean) -> Unit,
     onOpenCareerByName: (String) -> Unit,
     onOpenH2HCompare: () -> Unit,
@@ -121,6 +128,8 @@ fun LeaderboardScreen(
     val primaryAccent = c.accent
     val haptic = LocalHapticFeedback.current
     val scope = rememberCoroutineScope()
+
+    val isLocked = tamperLock.isLocked || isReadOnlyViewer
 
     var segment by remember(activeTournament != null) {
         mutableStateOf(
@@ -138,10 +147,7 @@ fun LeaderboardScreen(
     val totalTrophies = remember(earnedAwardsByPlayer) { earnedAwardsByPlayer.values.sumOf { it.goldCount } }
     val historyByKey = remember(allTimeHistoryRows) { allTimeHistoryRows.associateBy { it.normalizedKey } }
     val ballById = remember(activeTournament?.players) {
-        activeTournament?.let { TournamentEngine.resolvePlayerBallNumbers(it.players, defendingChampionName) }.orEmpty()
-    }
-    val lbBallById = remember(leaderboard) {
-        TournamentEngine.resolveLeaderboardBallNumbers(leaderboard)
+        activeTournament?.let { TournamentEngine.resolvePlayerBallNumbers(it.players) }.orEmpty()
     }
     val canCompare = remember(activeTournament, leaderboard, allTimeHistoryRows) {
         buildSet {
@@ -156,7 +162,41 @@ fun LeaderboardScreen(
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 32.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        // Segmented toggle: This Night | All-Time | History
+        // Top header row (long-press toggles hidden Tamper Lock)
+        item(key = "ranks_header") {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(8.dp))
+                    .combinedClickable(
+                        onClick = {},
+                        onLongClick = {
+                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                            onRequestTamperLock()
+                        }
+                    )
+                    .padding(horizontal = 4.dp, vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Text(
+                    text = "LEADERBOARD",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = c.textSecondary
+                )
+                if (tamperLock.isLocked) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Icon(Icons.Outlined.Lock, contentDescription = "Locked", tint = c.gold, modifier = Modifier.size(14.dp))
+                        Text("LOCKED", style = MaterialTheme.typography.labelSmall, color = c.gold)
+                    }
+                }
+            }
+        }
+
+        // Segmented toggle: This Night | All-Time | History (long-press also opens Tamper Lock)
         item(key = "mode_toggle") {
             Row(
                 modifier = Modifier
@@ -173,6 +213,10 @@ fun LeaderboardScreen(
                         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                         segment = LeaderboardSegment.THIS_NIGHT
                     },
+                    onLongClick = {
+                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                        onRequestTamperLock()
+                    },
                     modifier = Modifier.weight(1f)
                 )
                 ModeSegmentButton(
@@ -181,6 +225,10 @@ fun LeaderboardScreen(
                     onClick = {
                         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                         segment = LeaderboardSegment.ALL_TIME
+                    },
+                    onLongClick = {
+                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                        onRequestTamperLock()
                     },
                     modifier = Modifier.weight(1f)
                 )
@@ -191,22 +239,50 @@ fun LeaderboardScreen(
                         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                         segment = LeaderboardSegment.HISTORY
                     },
+                    onLongClick = {
+                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                        onRequestTamperLock()
+                    },
                     modifier = Modifier.weight(1f)
                 )
             }
         }
 
         // Summary KPI bar with H2H Compare & Share actions (or History Archive header)
+        // Long-press toggles hidden Tamper Lock for RANKS / HISTORY
         item(key = "kpi") {
             if (segment == LeaderboardSegment.HISTORY) {
-                FeltCard(borderColor = c.cardBorderStrong) {
+                FeltCard(
+                    borderColor = if (tamperLock.isLocked) c.goldBorder else c.cardBorderStrong,
+                    modifier = Modifier.combinedClickable(
+                        onClick = {},
+                        onLongClick = {
+                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                            onRequestTamperLock()
+                        }
+                    )
+                ) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Column {
-                            Text("TOURNAMENT ARCHIVE", style = MaterialTheme.typography.labelSmall, color = primaryAccent)
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Text("TOURNAMENT ARCHIVE", style = MaterialTheme.typography.labelSmall, color = primaryAccent)
+                                if (tamperLock.isLocked) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                    ) {
+                                        Icon(Icons.Outlined.Lock, contentDescription = "Locked", tint = c.gold, modifier = Modifier.size(12.dp))
+                                        Text("LOCKED", style = MaterialTheme.typography.labelSmall, color = c.gold)
+                                    }
+                                }
+                            }
                             Spacer(Modifier.height(2.dp))
                             Text(
                                 "${history.size} Saved",
@@ -223,18 +299,41 @@ fun LeaderboardScreen(
                 }
             } else {
                 val isThisNight = segment == LeaderboardSegment.THIS_NIGHT
-                FeltCard(borderColor = c.cardBorderStrong) {
+                FeltCard(
+                    borderColor = if (tamperLock.isLocked && !isThisNight) c.goldBorder else c.cardBorderStrong,
+                    modifier = Modifier.combinedClickable(
+                        onClick = {},
+                        onLongClick = {
+                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                            onRequestTamperLock()
+                        }
+                    )
+                ) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = if (isThisNight) "CURRENT LEAGUE" else "ALL-TIME HALL OF FAME",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = primaryAccent
-                            )
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Text(
+                                    text = if (isThisNight) "CURRENT LEAGUE" else "ALL-TIME HALL OF FAME",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = primaryAccent
+                                )
+                                if (tamperLock.isLocked && !isThisNight) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                    ) {
+                                        Icon(Icons.Outlined.Lock, contentDescription = "Locked", tint = c.gold, modifier = Modifier.size(12.dp))
+                                        Text("LOCKED", style = MaterialTheme.typography.labelSmall, color = c.gold)
+                                    }
+                                }
+                            }
                             Spacer(Modifier.height(2.dp))
                             Text(
                                 text = if (isThisNight) {
@@ -336,6 +435,8 @@ fun LeaderboardScreen(
                     ExpandableHistoryCard(
                         snapshot = snap,
                         expanded = isExpanded,
+                        overseasByKey = overseasByKey,
+                        isLocked = isLocked,
                         onToggleExpand = {
                             expandedHistoryId = if (isExpanded) null else snap.id
                         },
@@ -394,7 +495,7 @@ fun LeaderboardScreen(
                                     horizontalArrangement = Arrangement.spacedBy(4.dp)
                                 ) {
                                     Text(
-                                        text = row.playerName,
+                                        text = formatPlayerName(row.playerName, overseasByKey),
                                         style = MaterialTheme.typography.titleMedium,
                                         color = c.textPrimary,
                                         maxLines = 1,
@@ -427,13 +528,15 @@ fun LeaderboardScreen(
                 SectionHeader(
                     title = "Tap any player for career card",
                     trailing = {
-                        TextButton(
-                            onClick = { showAddDialog = true },
-                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)
-                        ) {
-                            Icon(Icons.Outlined.Add, contentDescription = null, tint = primaryAccent, modifier = Modifier.size(16.dp))
-                            Spacer(Modifier.width(4.dp))
-                            Text("ADD", style = MaterialTheme.typography.labelSmall, color = primaryAccent)
+                        if (!isLocked) {
+                            TextButton(
+                                onClick = { showAddDialog = true },
+                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)
+                            ) {
+                                Icon(Icons.Outlined.Add, contentDescription = null, tint = primaryAccent, modifier = Modifier.size(16.dp))
+                                Spacer(Modifier.width(4.dp))
+                                Text("ADD", style = MaterialTheme.typography.labelSmall, color = primaryAccent)
+                            }
                         }
                     }
                 )
@@ -474,7 +577,7 @@ fun LeaderboardScreen(
                     }
                 }
             } else {
-                // Clean tabular column header for All-Time Hall of Fame
+                // Clean tabular column header for All-Time Hall of Fame (NO fixed ball column)
                 item(key = "col_header") {
                     Row(
                         modifier = Modifier
@@ -483,12 +586,11 @@ fun LeaderboardScreen(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text("#", style = MaterialTheme.typography.labelSmall, modifier = Modifier.width(28.dp))
-                        Spacer(Modifier.width(32.dp))
                         Text("PLAYER", style = MaterialTheme.typography.labelSmall, modifier = Modifier.weight(1f))
                         Text("W–L", style = MaterialTheme.typography.labelSmall, textAlign = TextAlign.End, modifier = Modifier.width(44.dp))
                         Text("WIN%", style = MaterialTheme.typography.labelSmall, textAlign = TextAlign.End, modifier = Modifier.width(44.dp))
                         Text("PTS", style = MaterialTheme.typography.labelSmall, textAlign = TextAlign.End, modifier = Modifier.width(32.dp))
-                        Spacer(Modifier.width(40.dp))
+                        if (!isLocked) Spacer(Modifier.width(40.dp))
                     }
                 }
 
@@ -496,18 +598,11 @@ fun LeaderboardScreen(
                     items = leaderboard,
                     key = { _, p -> p.id }
                 ) { idx, player ->
-                    val isEditing = editingId == player.id
+                    val isEditing = editingId == player.id && !isLocked
                     if (isEditing) {
-                        val taken = lbBallById.filterKeys { it != player.id }.values.toSet()
-                        val isChamp = defendingChampionName != null &&
-                            player.name.trim().equals(defendingChampionName, ignoreCase = true)
                         InlinePlayerEditorCard(
                             rank = idx + 1,
                             player = player,
-                            resolvedBall = lbBallById[player.id] ?: ((idx % 7) + 1),
-                            takenBalls = taken,
-                            isDefendingChampion = isChamp,
-                            defendingChampionName = defendingChampionName,
                             onSave = { updated ->
                                 onUpdatePlayer(updated)
                                 editingId = null
@@ -524,7 +619,8 @@ fun LeaderboardScreen(
                         val histRow = historyByKey[key]
                         LeaderboardPlayerCard(
                             rank = idx + 1,
-                            ballNumber = lbBallById[player.id] ?: ((idx % 7) + 1),
+                            isOverseas = overseasByKey[key] == true,
+                            isLocked = isLocked,
                             awards = awards,
                             histRow = histRow,
                             player = player,
@@ -615,19 +711,25 @@ fun LeaderboardScreen(
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun ModeSegmentButton(
     label: String,
     selected: Boolean,
     onClick: () -> Unit,
+    onLongClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val c = PoolTheme.colors
-    Surface(
-        modifier = modifier,
-        shape = RoundedCornerShape(8.dp),
-        color = if (selected) c.accent else Color.Transparent,
-        onClick = onClick
+    Box(
+        modifier = modifier
+            .clip(RoundedCornerShape(8.dp))
+            .background(if (selected) c.accent else Color.Transparent)
+            .combinedClickable(
+                onClick = onClick,
+                onLongClick = onLongClick
+            ),
+        contentAlignment = Alignment.Center
     ) {
         Text(
             text = label,
@@ -642,7 +744,8 @@ private fun ModeSegmentButton(
 @Composable
 private fun LeaderboardPlayerCard(
     rank: Int,
-    ballNumber: Int,
+    isOverseas: Boolean,
+    isLocked: Boolean,
     awards: EarnedAwards,
     histRow: AggregatedHistoryRow?,
     player: AllTimePlayer,
@@ -669,25 +772,19 @@ private fun LeaderboardPlayerCard(
         borderWidth = if (rank == 1) 1.5.dp else 1.dp,
         onClick = onTapRow
     ) {
-        // Clean, crisp aligned tabular main row (ZERO inline stacked emojis)
+        // Clean, crisp aligned tabular main row (NO fixed ball number, NO inline stacked trophies)
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically
         ) {
             PlainRankText(rank = rank, widthDp = 28)
-            Box(modifier = Modifier.width(32.dp), contentAlignment = Alignment.CenterStart) {
-                PoolBallAvatar(
-                    ballNumber = ballNumber,
-                    sizeDp = 24
-                )
-            }
             Column(modifier = Modifier.weight(1f)) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
                     Text(
-                        text = player.name,
+                        text = formatPlayerName(player.name, isOverseas),
                         style = MaterialTheme.typography.titleMedium,
                         color = c.textPrimary,
                         maxLines = 1,
@@ -725,13 +822,15 @@ private fun LeaderboardPlayerCard(
                 textAlign = TextAlign.End,
                 modifier = Modifier.width(32.dp)
             )
-            IconButton(onClick = onEdit, modifier = Modifier.size(40.dp)) {
-                Icon(
-                    Icons.Outlined.Edit,
-                    contentDescription = "Edit stats",
-                    tint = c.textMuted,
-                    modifier = Modifier.size(16.dp)
-                )
+            if (!isLocked) {
+                IconButton(onClick = onEdit, modifier = Modifier.size(40.dp)) {
+                    Icon(
+                        Icons.Outlined.Edit,
+                        contentDescription = "Edit stats",
+                        tint = c.textMuted,
+                        modifier = Modifier.size(16.dp)
+                    )
+                }
             }
         }
 
@@ -772,10 +871,6 @@ private fun LeaderboardPlayerCard(
 private fun InlinePlayerEditorCard(
     rank: Int,
     player: AllTimePlayer,
-    resolvedBall: Int,
-    takenBalls: Set<Int>,
-    isDefendingChampion: Boolean,
-    defendingChampionName: String?,
     onSave: (AllTimePlayer) -> Unit,
     onCancel: () -> Unit,
     onDelete: () -> Unit
@@ -784,8 +879,6 @@ private fun InlinePlayerEditorCard(
     val primaryAccent = c.accent
 
     var name by remember(player.id) { mutableStateOf(player.name) }
-    var ballNumber by remember(player.id) { mutableStateOf<Int?>(player.ballNumber ?: resolvedBall) }
-    var showBallPicker by remember(player.id) { mutableStateOf(false) }
     var winnings by remember(player.id) {
         mutableStateOf(if (player.winnings % 1.0 == 0.0) player.winnings.toLong().toString() else player.winnings.toString())
     }
@@ -813,10 +906,7 @@ private fun InlinePlayerEditorCard(
         ) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 PlainRankText(rank = rank, widthDp = 24)
-                Box(modifier = Modifier.clickable { showBallPicker = true }) {
-                    PoolBallAvatar(ballNumber = ballNumber ?: resolvedBall, sizeDp = 26)
-                }
-                Text("EDIT PLAYER (TAP BALL)", style = MaterialTheme.typography.labelMedium, color = primaryAccent)
+                Text("EDIT PLAYER", style = MaterialTheme.typography.labelMedium, color = primaryAccent)
             }
             IconButton(onClick = onDelete, modifier = Modifier.size(40.dp)) {
                 Icon(Icons.Outlined.Delete, contentDescription = "Delete", tint = c.danger, modifier = Modifier.size(18.dp))
@@ -919,8 +1009,7 @@ private fun InlinePlayerEditorCard(
                             wins = wins.toIntOrNull()?.coerceAtLeast(0) ?: 0,
                             losses = losses.toIntOrNull()?.coerceAtLeast(0) ?: 0,
                             trophies = trophies.toIntOrNull()?.coerceAtLeast(0) ?: 0,
-                            winPctOverride = override,
-                            ballNumber = ballNumber
+                            winPctOverride = override
                         )
                     )
                 },
@@ -932,21 +1021,6 @@ private fun InlinePlayerEditorCard(
                 Text("SAVE", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.labelSmall)
             }
         }
-    }
-
-    if (showBallPicker) {
-        BallPickerDialog(
-            playerName = name,
-            currentBall = ballNumber ?: resolvedBall,
-            takenBalls = takenBalls,
-            isDefendingChampion = isDefendingChampion,
-            defendingChampionName = defendingChampionName,
-            onSelect = { picked ->
-                ballNumber = picked
-                showBallPicker = false
-            },
-            onDismiss = { showBallPicker = false }
-        )
     }
 }
 

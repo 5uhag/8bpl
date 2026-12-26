@@ -10,6 +10,20 @@ enum class ThemeMode {
 }
 
 @Serializable
+data class RosterPlayer(
+    val id: String = UUID.randomUUID().toString(),
+    val name: String,
+    val isOverseas: Boolean = false,
+    val updatedAtMillis: Long = 0L
+)
+
+@Serializable
+data class TamperLockSettings(
+    val isLocked: Boolean = false,
+    val pin: String = ""
+)
+
+@Serializable
 data class AppData(
     val schemaVersion: Int = 1,
     val themeMode: ThemeMode = ThemeMode.DARK,
@@ -17,7 +31,11 @@ data class AppData(
     val activeTournament: TournamentState? = null,
     val leaderboard: List<AllTimePlayer> = emptyList(),
     val history: List<TournamentSnapshot> = emptyList(),
-    val manualAchievements: List<ManualAchievementAward> = emptyList()
+    val manualAchievements: List<ManualAchievementAward> = emptyList(),
+    val roster: List<RosterPlayer> = emptyList(),
+    val hostOnlyEdit: Boolean = false,
+    val tamperLock: TamperLockSettings = TamperLockSettings(),
+    val hasSeenOnboarding: Boolean = false
 )
 
 @Serializable
@@ -32,7 +50,8 @@ data class SetupDraft(
 data class Player(
     val id: String = UUID.randomUUID().toString(),
     val name: String,
-    val ballNumber: Int? = null
+    val ballNumber: Int? = null,
+    val isOverseas: Boolean = false
 )
 
 /**

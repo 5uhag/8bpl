@@ -66,6 +66,7 @@ import com.suhag.poolleague.ui.components.RankRewardBadge
 import com.suhag.poolleague.ui.components.StatusBadge
 import com.suhag.poolleague.ui.components.SubtleDivider
 import com.suhag.poolleague.ui.components.formatDatePill
+import com.suhag.poolleague.ui.components.formatPlayerName
 import com.suhag.poolleague.ui.components.formatRupees
 import com.suhag.poolleague.ui.components.formatWinPct
 import com.suhag.poolleague.ui.theme.PoolTheme
@@ -237,13 +238,16 @@ internal fun DeleteHistoryDialog(
 internal fun ExpandableHistoryCard(
     snapshot: TournamentSnapshot,
     expanded: Boolean,
+    overseasByKey: Map<String, Boolean> = emptyMap(),
+    isLocked: Boolean = false,
     onToggleExpand: () -> Unit,
     onSaveFinalPlacements: (List<FinalPlacement>) -> Unit,
     onDelete: () -> Unit
 ) {
     val c = PoolTheme.colors
     val nameById = remember(snapshot.players) { snapshot.players.associate { it.id to it.name } }
-    fun nameOf(id: String?) = id?.let { nameById[it] } ?: "TBD"
+    fun nameOf(id: String?) = id?.let { nameById[it] }?.let { formatPlayerName(it, overseasByKey) } ?: "TBD"
+    fun displayOf(raw: String) = formatPlayerName(raw, overseasByKey)
 
     val playedRounds = snapshot.rounds.count { it.isPlayed }
     val chevronRotation by animateFloatAsState(
@@ -334,7 +338,7 @@ internal fun ExpandableHistoryCard(
                     ) {
                         Icon(Icons.Outlined.EmojiEvents, contentDescription = null, tint = c.gold, modifier = Modifier.size(13.dp))
                         Text(
-                            text = snapshot.championName ?: "No Champion",
+                            text = snapshot.championName?.let(::displayOf) ?: "No Champion",
                             style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold),
                             color = c.gold,
                             maxLines = 1,
@@ -344,7 +348,7 @@ internal fun ExpandableHistoryCard(
                 }
                 snapshot.runnerUpName?.let { ru ->
                     Text(
-                        text = "2nd: $ru",
+                        text = "2nd: ${displayOf(ru)}",
                         style = MaterialTheme.typography.bodySmall,
                         color = c.textSecondary,
                         maxLines = 1,
@@ -403,29 +407,31 @@ internal fun ExpandableHistoryCard(
                         style = MaterialTheme.typography.labelSmall,
                         color = c.textSecondary
                     )
-                    if (!editingOrder) {
-                        TextButton(
-                            onClick = {
-                                draftPlacements = basePlacements
-                                editingOrder = true
-                            },
-                            contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp)
-                        ) {
-                            Icon(Icons.Outlined.Edit, contentDescription = null, tint = c.accent, modifier = Modifier.size(13.dp))
-                            Spacer(Modifier.width(3.dp))
-                            Text("FIX ORDER", style = MaterialTheme.typography.labelSmall, color = c.accent)
-                        }
-                    } else {
-                        TextButton(
-                            onClick = {
-                                onSaveFinalPlacements(draftPlacements)
-                                editingOrder = false
-                            },
-                            contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp)
-                        ) {
-                            Icon(Icons.Outlined.Check, contentDescription = null, tint = c.accent, modifier = Modifier.size(14.dp))
-                            Spacer(Modifier.width(3.dp))
-                            Text("SAVE", style = MaterialTheme.typography.labelSmall, color = c.accent)
+                    if (!isLocked) {
+                        if (!editingOrder) {
+                            TextButton(
+                                onClick = {
+                                    draftPlacements = basePlacements
+                                    editingOrder = true
+                                },
+                                contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp)
+                            ) {
+                                Icon(Icons.Outlined.Edit, contentDescription = null, tint = c.accent, modifier = Modifier.size(13.dp))
+                                Spacer(Modifier.width(3.dp))
+                                Text("FIX ORDER", style = MaterialTheme.typography.labelSmall, color = c.accent)
+                            }
+                        } else {
+                            TextButton(
+                                onClick = {
+                                    onSaveFinalPlacements(draftPlacements)
+                                    editingOrder = false
+                                },
+                                contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp)
+                            ) {
+                                Icon(Icons.Outlined.Check, contentDescription = null, tint = c.accent, modifier = Modifier.size(14.dp))
+                                Spacer(Modifier.width(3.dp))
+                                Text("SAVE", style = MaterialTheme.typography.labelSmall, color = c.accent)
+                            }
                         }
                     }
                 }
@@ -449,7 +455,7 @@ internal fun ExpandableHistoryCard(
                             horizontalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
                             Text(
-                                text = fp.playerName,
+                                text = displayOf(fp.playerName),
                                 style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Bold),
                                 color = c.textPrimary,
                                 maxLines = 1,
@@ -640,12 +646,14 @@ internal fun ExpandableHistoryCard(
                     }
                 }
 
-                Spacer(Modifier.height(12.dp))
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                    TextButton(onClick = onDelete) {
-                        Icon(Icons.Outlined.Delete, contentDescription = null, tint = c.danger, modifier = Modifier.size(16.dp))
-                        Spacer(Modifier.width(4.dp))
-                        Text("DELETE ENTRY", style = MaterialTheme.typography.labelSmall, color = c.danger)
+                if (!isLocked) {
+                    Spacer(Modifier.height(12.dp))
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                        TextButton(onClick = onDelete) {
+                            Icon(Icons.Outlined.Delete, contentDescription = null, tint = c.danger, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(4.dp))
+                            Text("DELETE ENTRY", style = MaterialTheme.typography.labelSmall, color = c.danger)
+                        }
                     }
                 }
             }

@@ -855,3 +855,12 @@ fun formatDateShort(millis: Long): String {
 fun formatDatePill(millis: Long): String {
     return SimpleDateFormat("dd MMM yyyy", Locale.getDefault()).format(Date(millis))
 }
+
+fun formatPlayerName(name: String, isOverseas: Boolean): String {
+    return if (isOverseas) "$name ✈️" else name
+}
+
+fun formatPlayerName(name: String, overseasByKey: Map<String, Boolean>): String {
+    val isOverseas = overseasByKey[name.trim().lowercase(Locale.getDefault())] == true
+    return formatPlayerName(name, isOverseas)
+}

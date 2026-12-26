@@ -46,10 +46,14 @@ data class SyncUiState(
     val isSyncing: Boolean = false,
     val statusText: String = "Offline",
     val lastSyncedMillis: Long? = null,
-    val errorText: String? = null
+    val errorText: String? = null,
+    val hostOnlyEdit: Boolean = false
 ) {
     val isLinked: Boolean
         get() = role == SyncRole.HOST || (role == SyncRole.CLIENT && hostIp.isNotBlank())
+
+    val isReadOnlyViewer: Boolean
+        get() = role == SyncRole.CLIENT && hostOnlyEdit
 }
 
 @Serializable
@@ -83,7 +87,12 @@ class SyncManager(
     private var serverSocket: ServerSocket? = null
     private var serverJob: Job? = null
     private var beaconJob: Job? = null
+    private var autoSyncJob: Job? = null
     private val seenClients = mutableSetOf<String>()
+
+    fun setHostOnlyEdit(enabled: Boolean) {
+        _state.update { it.copy(hostOnlyEdit = enabled) }
+    }
 
     fun startHosting() {
         stop()
@@ -127,7 +136,8 @@ class SyncManager(
             port = boundPort,
             connectedPeers = 0,
             statusText = "Hosting • Waiting for peer",
-            errorText = null
+            errorText = null,
+            hostOnlyEdit = _state.value.hostOnlyEdit
         )
 
         // HTTP accept loop
@@ -226,7 +236,13 @@ class SyncManager(
 
             when {
                 method == "GET" && path == "/ping" -> {
-                    writeHttpResponse(output, 200, "OK", """{"ok":true,"app":"8BPL"}""")
+                    writeHttpResponse(
+                        output,
+                        200,
+                        "OK",
+                        """{"ok":true,"app":"8BPL","hostOnlyEdit":${_state.value.hostOnlyEdit}}""",
+                        extraHeaders = mapOf("X-8BPL-HOST-ONLY" to if (_state.value.hostOnlyEdit) "1" else "0")
+                    )
                 }
 
                 method == "POST" && path == "/sync" -> {
@@ -246,16 +262,34 @@ class SyncManager(
                     }
 
                     _state.update { it.copy(isSyncing = true, statusText = "Connected • Syncing") }
-                    val localData = getLocalData()
-                    val merged = reconcileAppData(localData, remoteResult.getOrThrow())
+                    val localData = getLocalData().copy(hostOnlyEdit = _state.value.hostOnlyEdit)
+                    val remoteData = remoteResult.getOrThrow()
+                    // When host-only edit mode is enabled, host state is authoritative for active tournament & scores
+                    val merged = reconcileAppData(
+                        local = localData,
+                        remote = if (_state.value.hostOnlyEdit) {
+                            remoteData.copy(
+                                activeTournament = localData.activeTournament,
+                                hostOnlyEdit = true
+                            )
+                        } else {
+                            remoteData.copy(hostOnlyEdit = false)
+                        }
+                    ).copy(hostOnlyEdit = _state.value.hostOnlyEdit)
                     val mergedJson = json.encodeToString(merged)
-                    writeHttpResponse(output, 200, "OK", mergedJson)
+                    writeHttpResponse(
+                        output,
+                        200,
+                        "OK",
+                        mergedJson,
+                        extraHeaders = mapOf("X-8BPL-HOST-ONLY" to if (_state.value.hostOnlyEdit) "1" else "0")
+                    )
 
                     _state.update {
                         it.copy(
                             isSyncing = false,
                             lastSyncedMillis = System.currentTimeMillis(),
-                            statusText = "Connected • Synced"
+                            statusText = if (it.hostOnlyEdit) "Hosting • Read-Only Viewers" else "Connected • Synced"
                         )
                     }
                     scope.launch(Dispatchers.Main) {
@@ -270,12 +304,19 @@ class SyncManager(
         }
     }
 
-    private fun writeHttpResponse(out: BufferedOutputStream, code: Int, reason: String, body: String) {
+    private fun writeHttpResponse(
+        out: BufferedOutputStream,
+        code: Int,
+        reason: String,
+        body: String,
+        extraHeaders: Map<String, String> = emptyMap()
+    ) {
         val bytes = body.toByteArray(Charsets.UTF_8)
         val headers = buildString {
             append("HTTP/1.1 $code $reason\r\n")
             append("Content-Type: application/json; charset=utf-8\r\n")
             append("Content-Length: ${bytes.size}\r\n")
+            extraHeaders.forEach { (k, v) -> append("$k: $v\r\n") }
             append("Connection: close\r\n\r\n")
         }
         out.write(headers.toByteArray(Charsets.UTF_8))
@@ -330,11 +371,13 @@ class SyncManager(
                     setRequestProperty("X-8BPL-PIN", pin)
                 }
                 val code = conn.responseCode
+                val hostOnlyHeader = conn.getHeaderField("X-8BPL-HOST-ONLY") == "1"
                 conn.disconnect()
-                code
+                code to hostOnlyHeader
             }
 
-            val statusCode = pingOk.getOrNull()
+            val statusCode = pingOk.getOrNull()?.first
+            val hostOnlyFromPing = pingOk.getOrNull()?.second == true
             val pingError = pingOk.exceptionOrNull()
             if (statusCode == 200) {
                 _state.update {
@@ -345,12 +388,14 @@ class SyncManager(
                         port = port,
                         connectedPeers = 1,
                         isSyncing = false,
-                        statusText = "Connected • $host",
+                        hostOnlyEdit = hostOnlyFromPing,
+                        statusText = if (hostOnlyFromPing) "Read-Only • $host" else "Connected • $host",
                         errorText = null
                     )
                 }
-                // Immediately run an initial sync after pairing!
+                // Immediately run an initial sync after pairing and keep polling live updates
                 syncNow()
+                startClientAutoSync()
             } else if (statusCode == 403) {
                 _state.update {
                     it.copy(
@@ -410,6 +455,7 @@ class SyncManager(
                 }
                 conn.outputStream.use { it.write(payload) }
                 val code = conn.responseCode
+                val hostOnlyHdr = conn.getHeaderField("X-8BPL-HOST-ONLY") == "1"
                 val body = if (code in 200..299) {
                     conn.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
                 } else {
@@ -417,20 +463,22 @@ class SyncManager(
                     throw IllegalStateException("HTTP $code")
                 }
                 conn.disconnect()
-                json.decodeFromString<AppData>(body)
+                json.decodeFromString<AppData>(body) to (hostOnlyHdr)
             }
 
-            result.onSuccess { merged ->
+            result.onSuccess { (merged, hostOnlyHdr) ->
+                val isHostOnly = hostOnlyHdr || merged.hostOnlyEdit
                 _state.update {
                     it.copy(
                         isSyncing = false,
+                        hostOnlyEdit = isHostOnly,
                         lastSyncedMillis = System.currentTimeMillis(),
-                        statusText = "Connected • Synced",
+                        statusText = if (isHostOnly) "Read-Only • Synced" else "Connected • Synced",
                         errorText = null
                     )
                 }
                 withContext(Dispatchers.Main) {
-                    onDataReconciled(merged, "All data synced with ${cur.hostIp}!")
+                    onDataReconciled(merged.copy(hostOnlyEdit = isHostOnly), if (isHostOnly) "Live scorecard updated" else "All data synced with ${cur.hostIp}")
                 }
             }.onFailure { err ->
                 val reason = "${err::class.java.simpleName}: ${err.message ?: "Host unreachable"}"
@@ -446,7 +494,23 @@ class SyncManager(
         }
     }
 
+    private fun startClientAutoSync() {
+        autoSyncJob?.cancel()
+        autoSyncJob = scope.launch(Dispatchers.IO) {
+            while (isActive) {
+                delay(3500L)
+                val st = _state.value
+                if (st.role != SyncRole.CLIENT || st.hostIp.isBlank()) break
+                if (!st.isSyncing && st.hostOnlyEdit) {
+                    syncNow()
+                }
+            }
+        }
+    }
+
     fun stop() {
+        autoSyncJob?.cancel()
+        autoSyncJob = null
         beaconJob?.cancel()
         beaconJob = null
         serverJob?.cancel()
@@ -696,11 +760,26 @@ class SyncManager(
                 }
             }
 
+            // Union merge master roster by normalized lowercase name (newest updatedAtMillis wins for overseas status)
+            val mergedRosterMap = linkedMapOf<String, RosterPlayer>()
+            (local.roster + remote.roster).forEach { rp ->
+                val key = rp.name.trim().lowercase()
+                if (key.isEmpty()) return@forEach
+                val existing = mergedRosterMap[key]
+                if (existing == null || rp.updatedAtMillis >= existing.updatedAtMillis) {
+                    mergedRosterMap[key] = rp
+                }
+            }
+
             return local.copy(
                 activeTournament = mergedActive,
                 leaderboard = mergedLeaderboard,
                 history = mergedHistory,
-                manualAchievements = mergedManualMap.values.sortedByDescending { it.awardedAtMillis }
+                manualAchievements = mergedManualMap.values.sortedByDescending { it.awardedAtMillis },
+                roster = mergedRosterMap.values.sortedBy { it.name.lowercase() },
+                // Keep device-local tamper lock & onboarding state untouched
+                tamperLock = local.tamperLock,
+                hasSeenOnboarding = local.hasSeenOnboarding
             )
         }
 

@@ -1,0 +1,1 @@
+v1.2.0: Master roster with Native/Overseas transfers, tap-to-select setup, host-only LAN sync, tamper lock, achievements, history in leaderboard, and onboarding walkthrough.
