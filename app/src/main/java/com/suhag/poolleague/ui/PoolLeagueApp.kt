@@ -85,6 +85,7 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.suhag.poolleague.BuildConfig
@@ -109,6 +110,7 @@ import com.suhag.poolleague.ui.screens.AchievementsScreen
 import com.suhag.poolleague.ui.screens.BracketScreen
 import com.suhag.poolleague.ui.screens.LeaderboardScreen
 import com.suhag.poolleague.ui.screens.PlayScreen
+import com.suhag.poolleague.ui.theme.BarlowCondensedFontFamily
 import com.suhag.poolleague.ui.theme.PoolTheme
 import com.suhag.poolleague.ui.theme.tabular
 import com.suhag.poolleague.ui.util.CareerCardHelper
@@ -401,10 +403,10 @@ fun PoolLeagueApp(
                                 ) {
                                     Text(
                                         text = stringResource(R.string.app_name),
-                                        style = MaterialTheme.typography.titleMedium.copy(
-                                            fontWeight = FontWeight.Bold,
-                                            letterSpacing = 0.6.sp,
-                                            fontSize = 16.sp
+                                        style = MaterialTheme.typography.titleLarge.copy(
+                                            fontFamily = BarlowCondensedFontFamily,
+                                            letterSpacing = 1.4.sp,
+                                            fontSize = 22.sp
                                         ),
                                         color = c.textPrimary
                                     )
@@ -588,27 +590,80 @@ fun PoolLeagueApp(
                 }
             },
             bottomBar = {
-                PoolBottomNavBar(
-                    selectedTab = state.selectedTab,
-                    onSelectTab = { tab ->
-                        if (tab != state.selectedTab) {
-                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                            viewModel.selectTab(tab)
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    // Sleek pinned "Current match" status strip when playoffs are active
+                    val act = state.activeTournament
+                    val b = act?.playoffs
+                    if (act != null && b != null && !b.isComplete) {
+                        val playersById = remember(act.players) { act.players.associateBy { it.id } }
+                        fun nm(id: String?) = id?.let { playersById[it]?.name } ?: "TBD"
+                        val currentMatchText = when {
+                            b.qualifier1.winnerId == null && b.qualifier1.isReady ->
+                                "QUALIFIER 1 • ${nm(b.qualifier1.playerAId)} vs ${nm(b.qualifier1.playerBId)}"
+                            b.eliminator.winnerId == null && b.eliminator.isReady ->
+                                "ELIMINATOR • ${nm(b.eliminator.playerAId)} vs ${nm(b.eliminator.playerBId)}"
+                            b.qualifier2.winnerId == null && b.qualifier2.isReady ->
+                                "QUALIFIER 2 • ${nm(b.qualifier2.playerAId)} vs ${nm(b.qualifier2.playerBId)}"
+                            b.grandFinal.winnerId == null && b.grandFinal.isReady ->
+                                "GRAND FINAL • ${nm(b.grandFinal.playerAId)} vs ${nm(b.grandFinal.playerBId)}"
+                            else -> "PLAYOFFS IN PROGRESS"
                         }
-                    },
-                    onLongPressPlay = {
-                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                        if (state.tamperLock.playLocked && state.tamperLock.pin.isNotEmpty()) {
-                            showTamperLockDialog = true
-                        } else {
-                            viewModel.setPlayLocked(!state.tamperLock.playLocked)
+                        HorizontalDivider(thickness = 1.dp, color = c.goldBorder.copy(alpha = 0.45f))
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .background(c.goldSoft)
+                                .clickable {
+                                    if (state.selectedTab != AppTab.BRACKET) {
+                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        viewModel.selectTab(AppTab.BRACKET)
+                                    }
+                                }
+                                .padding(horizontal = 16.dp, vertical = 7.dp),
+                            horizontalArrangement = Arrangement.Center,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(6.dp)
+                                    .clip(CircleShape)
+                                    .background(c.gold)
+                            )
+                            Spacer(Modifier.width(8.dp))
+                            Text(
+                                text = "Current match: $currentMatchText",
+                                style = MaterialTheme.typography.labelSmall.tabular().copy(
+                                    fontWeight = FontWeight.Bold,
+                                    letterSpacing = 0.3.sp
+                                ),
+                                color = c.gold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
                         }
-                    },
-                    onLongPressRanks = {
-                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                        showTamperLockDialog = true
                     }
-                )
+                    PoolBottomNavBar(
+                        selectedTab = state.selectedTab,
+                        onSelectTab = { tab ->
+                            if (tab != state.selectedTab) {
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                viewModel.selectTab(tab)
+                            }
+                        },
+                        onLongPressPlay = {
+                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                            if (state.tamperLock.playLocked && state.tamperLock.pin.isNotEmpty()) {
+                                showTamperLockDialog = true
+                            } else {
+                                viewModel.setPlayLocked(!state.tamperLock.playLocked)
+                            }
+                        },
+                        onLongPressRanks = {
+                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                            showTamperLockDialog = true
+                        }
+                    )
+                }
             }
         ) { innerPadding ->
             Box(
@@ -927,6 +982,10 @@ fun PoolLeagueApp(
                 chem.playerName,
                 state.achievementUnlocks
             )
+            val unlockedDetails = AchievementsEngine.unlockedDetailsForPlayer(
+                chem.playerName,
+                state.achievementUnlocks
+            )
             PlayerChemistrySheet(
                 chemistry = chem,
                 playerRosterId = rosterId,
@@ -938,6 +997,7 @@ fun PoolLeagueApp(
                 isReadOnly = syncState.isReadOnlyViewer,
                 isLocked = state.tamperLock.isLocked,
                 achievementSummary = achSummary,
+                unlockedBadges = unlockedDetails,
                 onUpdateBackground = { pName, themeId, imagePath ->
                     viewModel.setPlayerCareerBackground(pName, themeId, imagePath)
                 },

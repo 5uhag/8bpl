@@ -4,1232 +4,309 @@ import java.util.Locale
 
 object AchievementsEngine {
 
+    // Rarity tiers assigned deterministically across all 200 badges
+    private val MYTHIC_IDS = setOf(
+        "ben_alien_x", "ben_atomix", "ben_way_big", "ben_cannonbolt", "ben_clockwork",
+        "pr_white_ranger", "pr_red_ranger", "pr_alpha_5", "pr_dino_thunder", "pr_megazord",
+        "crk_triple_century", "crk_double_century", "crk_icc_legend",
+        "f1_seven_time", "f1_world_champ", "f1_apex_predator",
+        "fb_goat", "fb_dynasty", "fb_immortal", "fb_treble",
+        "cr_ultimate_champ", "cr_royal_champion", "cr_win_machine",
+        "mlbb_mythical_glory", "mlbb_godlike",
+        "mc_bedrock_god", "mc_ender_dragon",
+        "mm_commander", "mm_god_tier",
+        "tr_eternal_runner", "tr_legend_idol",
+        "ss_mega_multiplier", "ss_top_run",
+        "ludo_emperor",
+        "mvl_one_above_all", "mvl_iron_will",
+        "dc_gotham_king", "dc_bat_family"
+    )
+
+    private val EPIC_IDS = setOf(
+        "ben_heatblast", "ben_xlr8", "ben_diamondhead", "ben_ghostfreak", "ben_humungousaur", "ben_feedback",
+        "pr_green_ranger", "pr_blue_ranger", "pr_yellow_ranger", "pr_pink_ranger", "pr_black_ranger",
+        "crk_half_century", "crk_all_rounder", "crk_purple_cap", "crk_hat_trick_ball",
+        "f1_grand_chelem", "f1_pole_king", "f1_drs_overtake", "f1_podium_streak",
+        "fb_ballon_dor", "fb_clean_sheet_king", "fb_century_caps", "fb_invincible",
+        "cr_mega_streak", "cr_grand_master", "cr_log_bait", "cr_reverse_sweep",
+        "mlbb_savage", "mlbb_legend", "mlbb_supreme", "mlbb_wicked_sick",
+        "mc_netherite", "mc_obsidian", "mc_diamond", "mc_beacon", "mc_enchanted_cue", "mc_redstone_master",
+        "mm_headhunter", "mm_veteran_pilot", "mm_nuke", "mm_juggernaut",
+        "sus_detective", "sus_veteran_crew", "sus_medbay_scan", "sus_shapeshifter",
+        "tr_mega_coin", "tr_zip_line", "tr_ancient_relic", "tr_idol_thief",
+        "ss_coin_magnet", "ss_score_multiplier", "ss_jetpack",
+        "ludo_king", "ludo_six_on_six", "ludo_unstoppable_roll", "ludo_double_trouble",
+        "mvl_endgame", "mvl_infinity_snap", "mvl_thunder_god", "mvl_multiverse", "mvl_vibranium_wall",
+        "dc_man_of_steel", "dc_trinity", "dc_white_lantern", "dc_justice_league", "dc_kryptonite"
+    )
+
+    private val RARE_IDS = setOf(
+        "ben_omnitrix", "ben_four_arms", "ben_swampfire",
+        "pr_morphin_time", "pr_zordons_chosen",
+        "crk_centurion", "crk_mr_360", "crk_powerplay", "crk_death_overs", "crk_super_over", "crk_orange_cap", "crk_series_mvp",
+        "f1_pole_position", "f1_undercut", "f1_fastest_lap", "f1_consistency", "f1_pit_crew", "f1_sprint_king",
+        "fb_hat_trick", "fb_golden_boot", "fb_super_sub",
+        "cr_three_crown", "cr_arena_vet", "cr_clan_war",
+        "mlbb_maniac", "mlbb_unstoppable", "mlbb_mythic", "mlbb_assist_king",
+        "mc_emerald", "mc_banker", "mc_combo_crafter",
+        "mm_dual_wield", "mm_airstrike", "mm_solo_survivor", "mm_rambo", "mm_kill_streak", "mm_deathmatch_pro", "mm_lone_wolf",
+        "sus_impostor", "sus_task_master", "sus_hard_carry", "sus_engineer", "sus_eject_vote",
+        "tr_shield_run", "tr_speed_boost",
+        "ss_hoverboard", "ss_super_sneakers", "ss_mystery_box", "ss_high_score", "ss_world_tour",
+        "ludo_triple_six", "ludo_capture", "ludo_home_run",
+        "mvl_avengers", "mvl_vibranium", "mvl_web_slinger",
+        "dc_dark_knight", "dc_speed_force", "dc_batgadget",
+        // Iconic manual badges rated RARE
+        "crk_thala_finish", "fb_puskas", "mlbb_lord_steal", "mc_totem_of_undying", "mvl_i_love_you_3000"
+    )
+
+    private fun tierOf(id: String): AchievementTier = when (id) {
+        in MYTHIC_IDS -> AchievementTier.MYTHIC
+        in EPIC_IDS -> AchievementTier.EPIC
+        in RARE_IDS -> AchievementTier.RARE
+        else -> AchievementTier.COMMON
+    }
+
     /**
-     * Exact 170-badge catalog: 124 AUTO + 46 MANUAL across 13 categories.
-     * Existing 70 badge IDs are strictly preserved for 100% backward compatibility.
+     * Exact 200-badge catalog: **180 AUTO (90%) + 20 MANUAL (10%)** across 15 categories.
+     * All 124 previous AUTO IDs + the 20 funniest iconic MANUAL IDs are strictly preserved.
      */
     val ALL_ACHIEVEMENTS: List<AchievementDef> = listOf(
-        // ---- CRICKET (17: 11 AUTO + 6 MANUAL) ----
-        AchievementDef(
-            id = "crk_centurion",
-            title = "CENTURION",
-            category = AchievementCategory.CRICKET,
-            type = AchievementType.AUTO,
-            description = "10+ all-time career wins"
-        ),
-        AchievementDef(
-            id = "crk_mr_360",
-            title = "MR 360",
-            category = AchievementCategory.CRICKET,
-            type = AchievementType.AUTO,
-            description = "Attributed 2+ different shot tags (BANK, COMBO, BREAK & RUN)"
-        ),
-        AchievementDef(
-            id = "crk_powerplay",
-            title = "POWERPLAY",
-            category = AchievementCategory.CRICKET,
-            type = AchievementType.AUTO,
-            description = "Won the opening round (RD 01) in 2+ nights"
-        ),
-        AchievementDef(
-            id = "crk_death_overs",
-            title = "DEATH OVERS",
-            category = AchievementCategory.CRICKET,
-            type = AchievementType.AUTO,
-            description = "Won Qualifier 2 or Grand Final in a completed night"
-        ),
-        AchievementDef(
-            id = "crk_super_over",
-            title = "SUPER OVER",
-            category = AchievementCategory.CRICKET,
-            type = AchievementType.AUTO,
-            description = "Won a playable Tiebreaker frame"
-        ),
-        AchievementDef(
-            id = "crk_orange_cap",
-            title = "ORANGE CAP",
-            category = AchievementCategory.CRICKET,
-            type = AchievementType.AUTO,
-            description = "Top league-stage scorer (most points) in a night"
-        ),
-        AchievementDef(
-            id = "crk_half_century",
-            title = "HALF CENTURY",
-            category = AchievementCategory.CRICKET,
-            type = AchievementType.AUTO,
-            description = "25+ all-time career wins"
-        ),
-        AchievementDef(
-            id = "crk_double_century",
-            title = "DOUBLE CENTURY",
-            category = AchievementCategory.CRICKET,
-            type = AchievementType.AUTO,
-            description = "75+ all-time career wins"
-        ),
-        AchievementDef(
-            id = "crk_purple_cap",
-            title = "PURPLE CAP",
-            category = AchievementCategory.CRICKET,
-            type = AchievementType.AUTO,
-            description = "Earned 2+ career Silver trophies"
-        ),
-        AchievementDef(
-            id = "crk_series_mvp",
-            title = "SERIES MVP",
-            category = AchievementCategory.CRICKET,
-            type = AchievementType.AUTO,
-            description = "Played in 5+ completed nights"
-        ),
-        AchievementDef(
-            id = "crk_hat_trick_ball",
-            title = "HAT-TRICK BALL",
-            category = AchievementCategory.CRICKET,
-            type = AchievementType.AUTO,
-            description = "Attributed 3+ career BREAK & RUN tags"
-        ),
-        AchievementDef(
-            id = "crk_golden_duck",
-            title = "GOLDEN DUCK",
-            category = AchievementCategory.CRICKET,
-            type = AchievementType.MANUAL,
-            description = "Lost on an early scratch or instant exit"
-        ),
-        AchievementDef(
-            id = "crk_thala_finish",
-            title = "THALA FINISH",
-            category = AchievementCategory.CRICKET,
-            type = AchievementType.MANUAL,
-            description = "Ice-cold final 8-ball winner under pressure"
-        ),
-        AchievementDef(
-            id = "crk_partner_carry",
-            title = "PARTNER CARRY",
-            category = AchievementCategory.CRICKET,
-            type = AchievementType.MANUAL,
-            description = "Carried the entire 2v2 frame solo"
-        ),
-        AchievementDef(
-            id = "crk_no_ball",
-            title = "NO BALL",
-            category = AchievementCategory.CRICKET,
-            type = AchievementType.MANUAL,
-            description = "Costly foul or scratch that gifted a free turn"
-        ),
-        AchievementDef(
-            id = "crk_super_striker",
-            title = "SUPER STRIKER",
-            category = AchievementCategory.CRICKET,
-            type = AchievementType.MANUAL,
-            description = "Smashed a blazing break and relentless run"
-        ),
-        AchievementDef(
-            id = "crk_gully_legend",
-            title = "GULLY LEGEND",
-            category = AchievementCategory.CRICKET,
-            type = AchievementType.MANUAL,
-            description = "Unstoppable backyard pool-hall aura all night"
-        ),
+        // ---- CRICKET (16: 14 AUTO + 2 MANUAL) ----
+        AchievementDef("crk_centurion", "CENTURION", AchievementCategory.CRICKET, AchievementType.AUTO, "10+ all-time career wins"),
+        AchievementDef("crk_mr_360", "MR 360", AchievementCategory.CRICKET, AchievementType.AUTO, "Attributed 2+ different shot tags (BANK, COMBO, BREAK & RUN)"),
+        AchievementDef("crk_powerplay", "POWERPLAY", AchievementCategory.CRICKET, AchievementType.AUTO, "Won the opening round (RD 01) in 2+ nights"),
+        AchievementDef("crk_death_overs", "DEATH OVERS", AchievementCategory.CRICKET, AchievementType.AUTO, "Won Qualifier 2 or Grand Final in a completed night"),
+        AchievementDef("crk_super_over", "SUPER OVER", AchievementCategory.CRICKET, AchievementType.AUTO, "Won a playable Tiebreaker frame"),
+        AchievementDef("crk_orange_cap", "ORANGE CAP", AchievementCategory.CRICKET, AchievementType.AUTO, "Top league-stage scorer (most points) in a night"),
+        AchievementDef("crk_half_century", "HALF CENTURY", AchievementCategory.CRICKET, AchievementType.AUTO, "25+ all-time career wins"),
+        AchievementDef("crk_double_century", "DOUBLE CENTURY", AchievementCategory.CRICKET, AchievementType.AUTO, "75+ all-time career wins"),
+        AchievementDef("crk_triple_century", "TRIPLE CENTURY", AchievementCategory.CRICKET, AchievementType.AUTO, "100+ all-time career wins"),
+        AchievementDef("crk_purple_cap", "PURPLE CAP", AchievementCategory.CRICKET, AchievementType.AUTO, "Earned 2+ career Silver trophies"),
+        AchievementDef("crk_series_mvp", "SERIES MVP", AchievementCategory.CRICKET, AchievementType.AUTO, "Played in 5+ completed nights"),
+        AchievementDef("crk_hat_trick_ball", "HAT-TRICK BALL", AchievementCategory.CRICKET, AchievementType.AUTO, "Attributed 3+ career BREAK & RUN tags"),
+        AchievementDef("crk_all_rounder", "ALL-ROUNDER", AchievementCategory.CRICKET, AchievementType.AUTO, "Attributed 5+ distinct quick tag types in career"),
+        AchievementDef("crk_icc_legend", "ICC LEGEND", AchievementCategory.CRICKET, AchievementType.AUTO, "Played in 20+ completed nights"),
+        AchievementDef("crk_golden_duck", "GOLDEN DUCK", AchievementCategory.CRICKET, AchievementType.MANUAL, "Lost on an early scratch or instant exit"),
+        AchievementDef("crk_thala_finish", "THALA FINISH", AchievementCategory.CRICKET, AchievementType.MANUAL, "Ice-cold final 8-ball winner under pressure"),
 
-        // ---- F1 (16: 10 AUTO + 6 MANUAL) ----
-        AchievementDef(
-            id = "f1_pole_position",
-            title = "POLE POSITION",
-            category = AchievementCategory.F1,
-            type = AchievementType.AUTO,
-            description = "Finished #1 in the league stage"
-        ),
-        AchievementDef(
-            id = "f1_grand_chelem",
-            title = "GRAND CHELEM",
-            category = AchievementCategory.F1,
-            type = AchievementType.AUTO,
-            description = "#1 league seed, won Q1, and won the Grand Final"
-        ),
-        AchievementDef(
-            id = "f1_undercut",
-            title = "UNDERCUT",
-            category = AchievementCategory.F1,
-            type = AchievementType.AUTO,
-            description = "Won a tiebreaker or lower-seed playoff match"
-        ),
-        AchievementDef(
-            id = "f1_fastest_lap",
-            title = "FASTEST LAP",
-            category = AchievementCategory.F1,
-            type = AchievementType.AUTO,
-            description = "Attributed a BREAK & RUN tag"
-        ),
-        AchievementDef(
-            id = "f1_consistency",
-            title = "CONSISTENCY",
-            category = AchievementCategory.F1,
-            type = AchievementType.AUTO,
-            description = "Finished Top 3 in 2+ completed nights"
-        ),
-        AchievementDef(
-            id = "f1_podium_streak",
-            title = "PODIUM COLLECTOR",
-            category = AchievementCategory.F1,
-            type = AchievementType.AUTO,
-            description = "Earned 3+ Bronze or better trophies"
-        ),
-        AchievementDef(
-            id = "f1_pit_crew",
-            title = "PIT CREW",
-            category = AchievementCategory.F1,
-            type = AchievementType.AUTO,
-            description = "Won 5+ career frames as the BREAK player"
-        ),
-        AchievementDef(
-            id = "f1_sprint_king",
-            title = "SPRINT KING",
-            category = AchievementCategory.F1,
-            type = AchievementType.AUTO,
-            description = "Won the opening round (RD 01) in 3+ nights"
-        ),
-        AchievementDef(
-            id = "f1_drs_overtake",
-            title = "DRS OVERTAKE",
-            category = AchievementCategory.F1,
-            type = AchievementType.AUTO,
-            description = "Beat the #1 league seed in playoffs 2+ times"
-        ),
-        AchievementDef(
-            id = "f1_world_champ",
-            title = "WORLD CHAMPION",
-            category = AchievementCategory.F1,
-            type = AchievementType.AUTO,
-            description = "Earned 5+ career Gold trophies"
-        ),
-        AchievementDef(
-            id = "f1_dnf",
-            title = "DNF",
-            category = AchievementCategory.F1,
-            type = AchievementType.MANUAL,
-            description = "Early exit or unforgettable scratch-out"
-        ),
-        AchievementDef(
-            id = "f1_smooth_operator",
-            title = "SMOOTH OPERATOR",
-            category = AchievementCategory.F1,
-            type = AchievementType.MANUAL,
-            description = "Clean cue control and effortless table run"
-        ),
-        AchievementDef(
-            id = "f1_box_box",
-            title = "BOX BOX",
-            category = AchievementCategory.F1,
-            type = AchievementType.MANUAL,
-            description = "Classic timeout, snack run, or chalk panic"
-        ),
-        AchievementDef(
-            id = "f1_safety_car",
-            title = "SAFETY CAR",
-            category = AchievementCategory.F1,
-            type = AchievementType.MANUAL,
-            description = "Slowed the whole night down with tactical defense"
-        ),
-        AchievementDef(
-            id = "f1_team_orders",
-            title = "TEAM ORDERS",
-            category = AchievementCategory.F1,
-            type = AchievementType.MANUAL,
-            description = "Passed the decisive hero shot to your teammate"
-        ),
-        AchievementDef(
-            id = "f1_porpoising",
-            title = "PORPOISING",
-            category = AchievementCategory.F1,
-            type = AchievementType.MANUAL,
-            description = "Bounced between pure genius and wild blunders"
-        ),
+        // ---- F1 (15: 13 AUTO + 2 MANUAL) ----
+        AchievementDef("f1_pole_position", "POLE POSITION", AchievementCategory.F1, AchievementType.AUTO, "Finished #1 in the league stage"),
+        AchievementDef("f1_grand_chelem", "GRAND CHELEM", AchievementCategory.F1, AchievementType.AUTO, "#1 league seed, won Q1, and won the Grand Final"),
+        AchievementDef("f1_undercut", "UNDERCUT", AchievementCategory.F1, AchievementType.AUTO, "Won a tiebreaker or lower-seed playoff match"),
+        AchievementDef("f1_fastest_lap", "FASTEST LAP", AchievementCategory.F1, AchievementType.AUTO, "Attributed a BREAK & RUN tag"),
+        AchievementDef("f1_consistency", "CONSISTENCY", AchievementCategory.F1, AchievementType.AUTO, "Finished Top 3 in 2+ completed nights"),
+        AchievementDef("f1_podium_streak", "PODIUM COLLECTOR", AchievementCategory.F1, AchievementType.AUTO, "Earned 3+ Bronze or better trophies"),
+        AchievementDef("f1_pit_crew", "PIT CREW", AchievementCategory.F1, AchievementType.AUTO, "Won 5+ career frames as the BREAK player"),
+        AchievementDef("f1_sprint_king", "SPRINT KING", AchievementCategory.F1, AchievementType.AUTO, "Won the opening round (RD 01) in 3+ nights"),
+        AchievementDef("f1_drs_overtake", "DRS OVERTAKE", AchievementCategory.F1, AchievementType.AUTO, "Beat the #1 league seed in playoffs 2+ times"),
+        AchievementDef("f1_world_champ", "WORLD CHAMPION", AchievementCategory.F1, AchievementType.AUTO, "Earned 5+ career Gold trophies"),
+        AchievementDef("f1_seven_time", "SEVEN-TIME CHAMP", AchievementCategory.F1, AchievementType.AUTO, "Earned 7+ career Gold trophies"),
+        AchievementDef("f1_apex_predator", "APEX PREDATOR", AchievementCategory.F1, AchievementType.AUTO, "10+ consecutive wins in a night"),
+        AchievementDef("f1_pole_king", "POLE KING", AchievementCategory.F1, AchievementType.AUTO, "Finished #1 in league stage 5+ times"),
+        AchievementDef("f1_dnf", "DNF", AchievementCategory.F1, AchievementType.MANUAL, "Early exit or unforgettable scratch-out"),
+        AchievementDef("f1_smooth_operator", "SMOOTH OPERATOR", AchievementCategory.F1, AchievementType.MANUAL, "Clean cue control and effortless table run"),
 
-        // ---- FOOTBALL (16: 10 AUTO + 6 MANUAL) ----
-        AchievementDef(
-            id = "fb_hat_trick",
-            title = "HAT-TRICK",
-            category = AchievementCategory.FOOTBALL,
-            type = AchievementType.AUTO,
-            description = "3+ consecutive wins in a night"
-        ),
-        AchievementDef(
-            id = "fb_invincible",
-            title = "INVINCIBLES",
-            category = AchievementCategory.FOOTBALL,
-            type = AchievementType.AUTO,
-            description = "Unbeaten league stage (0 losses, 3+ games)"
-        ),
-        AchievementDef(
-            id = "fb_ballon_dor",
-            title = "BALLON D'OR",
-            category = AchievementCategory.FOOTBALL,
-            type = AchievementType.AUTO,
-            description = "Won 2+ Grand Final trophies"
-        ),
-        AchievementDef(
-            id = "fb_golden_boot",
-            title = "GOLDEN BOOT",
-            category = AchievementCategory.FOOTBALL,
-            type = AchievementType.AUTO,
-            description = "Won 1+ Grand Final trophy or 12+ career wins"
-        ),
-        AchievementDef(
-            id = "fb_park_the_bus",
-            title = "PARK THE BUS",
-            category = AchievementCategory.FOOTBALL,
-            type = AchievementType.AUTO,
-            description = "Attributed a CLEAN SHEET tag"
-        ),
-        AchievementDef(
-            id = "fb_treble",
-            title = "TREBLE",
-            category = AchievementCategory.FOOTBALL,
-            type = AchievementType.AUTO,
-            description = "Won 3+ Grand Final trophies"
-        ),
-        AchievementDef(
-            id = "fb_wooden_spoon",
-            title = "WOODEN SPOON",
-            category = AchievementCategory.FOOTBALL,
-            type = AchievementType.AUTO,
-            description = "Finished dead last in 2+ completed nights"
-        ),
-        AchievementDef(
-            id = "fb_clean_sheet_king",
-            title = "CLEAN SHEET KING",
-            category = AchievementCategory.FOOTBALL,
-            type = AchievementType.AUTO,
-            description = "Attributed 3+ career CLEAN SHEET tags"
-        ),
-        AchievementDef(
-            id = "fb_super_sub",
-            title = "SUPER SUB",
-            category = AchievementCategory.FOOTBALL,
-            type = AchievementType.AUTO,
-            description = "Won 5+ career frames right after sitting IDLE"
-        ),
-        AchievementDef(
-            id = "fb_century_caps",
-            title = "CENTURY CAPS",
-            category = AchievementCategory.FOOTBALL,
-            type = AchievementType.AUTO,
-            description = "Played 50+ total league rounds"
-        ),
-        AchievementDef(
-            id = "fb_puskas",
-            title = "PUSKAS",
-            category = AchievementCategory.FOOTBALL,
-            type = AchievementType.MANUAL,
-            description = "Shot of the night (impossible bank or combo)"
-        ),
-        AchievementDef(
-            id = "fb_own_goal",
-            title = "OWN GOAL",
-            category = AchievementCategory.FOOTBALL,
-            type = AchievementType.MANUAL,
-            description = "Potted opponent's ball or handed them the 8-ball"
-        ),
-        AchievementDef(
-            id = "fb_red_card",
-            title = "RED CARD",
-            category = AchievementCategory.FOOTBALL,
-            type = AchievementType.MANUAL,
-            description = "Worst foul or rule violation of the session"
-        ),
-        AchievementDef(
-            id = "fb_remontada",
-            title = "REMONTADA",
-            category = AchievementCategory.FOOTBALL,
-            type = AchievementType.MANUAL,
-            description = "Iconic comeback from dead and buried"
-        ),
-        AchievementDef(
-            id = "fb_rabona",
-            title = "RABONA",
-            category = AchievementCategory.FOOTBALL,
-            type = AchievementType.MANUAL,
-            description = "Showboated a behind-the-back or rest trick shot"
-        ),
-        AchievementDef(
-            id = "fb_panenka",
-            title = "PANENKA",
-            category = AchievementCategory.FOOTBALL,
-            type = AchievementType.MANUAL,
-            description = "Ice-cold soft tap straight into the corner pocket"
-        ),
+        // ---- FOOTBALL (15: 13 AUTO + 2 MANUAL) ----
+        AchievementDef("fb_hat_trick", "HAT-TRICK", AchievementCategory.FOOTBALL, AchievementType.AUTO, "3+ consecutive wins in a night"),
+        AchievementDef("fb_invincible", "INVINCIBLES", AchievementCategory.FOOTBALL, AchievementType.AUTO, "Unbeaten league stage (0 losses, 3+ games)"),
+        AchievementDef("fb_ballon_dor", "BALLON D'OR", AchievementCategory.FOOTBALL, AchievementType.AUTO, "Won 2+ Grand Final trophies"),
+        AchievementDef("fb_golden_boot", "GOLDEN BOOT", AchievementCategory.FOOTBALL, AchievementType.AUTO, "Won 1+ Grand Final trophy or 12+ career wins"),
+        AchievementDef("fb_park_the_bus", "PARK THE BUS", AchievementCategory.FOOTBALL, AchievementType.AUTO, "Attributed a CLEAN SHEET tag"),
+        AchievementDef("fb_treble", "TREBLE", AchievementCategory.FOOTBALL, AchievementType.AUTO, "Won 3+ Grand Final trophies"),
+        AchievementDef("fb_wooden_spoon", "WOODEN SPOON", AchievementCategory.FOOTBALL, AchievementType.AUTO, "Finished dead last in 2+ completed nights"),
+        AchievementDef("fb_clean_sheet_king", "CLEAN SHEET KING", AchievementCategory.FOOTBALL, AchievementType.AUTO, "Attributed 3+ career CLEAN SHEET tags"),
+        AchievementDef("fb_super_sub", "SUPER SUB", AchievementCategory.FOOTBALL, AchievementType.AUTO, "Won 5+ career frames right after sitting IDLE"),
+        AchievementDef("fb_century_caps", "CENTURY CAPS", AchievementCategory.FOOTBALL, AchievementType.AUTO, "Played 50+ total league rounds"),
+        AchievementDef("fb_goat", "G.O.A.T.", AchievementCategory.FOOTBALL, AchievementType.AUTO, "150+ all-time career wins"),
+        AchievementDef("fb_immortal", "IMMORTAL", AchievementCategory.FOOTBALL, AchievementType.AUTO, "2+ undefeated league nights (3+ games each)"),
+        AchievementDef("fb_dynasty", "DYNASTY", AchievementCategory.FOOTBALL, AchievementType.AUTO, "Won 3+ completed nights back-to-back"),
+        AchievementDef("fb_puskas", "PUSKAS", AchievementCategory.FOOTBALL, AchievementType.MANUAL, "Shot of the night (impossible bank or combo)"),
+        AchievementDef("fb_own_goal", "OWN GOAL", AchievementCategory.FOOTBALL, AchievementType.MANUAL, "Potted opponent's ball or handed them the 8-ball"),
 
-        // ---- CLASH ROYALE (14: 10 AUTO + 4 MANUAL) ----
-        AchievementDef(
-            id = "cr_three_crown",
-            title = "THREE CROWN",
-            category = AchievementCategory.CLASH,
-            type = AchievementType.AUTO,
-            description = "3+ podium finishes or 3 CLEAN SHEET tags"
-        ),
-        AchievementDef(
-            id = "cr_clutch_log",
-            title = "CLUTCH LOG",
-            category = AchievementCategory.CLASH,
-            type = AchievementType.AUTO,
-            description = "Attributed a CLUTCH tag"
-        ),
-        AchievementDef(
-            id = "cr_reverse_sweep",
-            title = "REVERSE SWEEP",
-            category = AchievementCategory.CLASH,
-            type = AchievementType.AUTO,
-            description = "REVERSE SWEEP tag or won Final after losing Q1"
-        ),
-        AchievementDef(
-            id = "cr_arena_vet",
-            title = "ARENA VET",
-            category = AchievementCategory.CLASH,
-            type = AchievementType.AUTO,
-            description = "Played in 3+ completed nights"
-        ),
-        AchievementDef(
-            id = "cr_win_streak",
-            title = "WIN STREAK",
-            category = AchievementCategory.CLASH,
-            type = AchievementType.AUTO,
-            description = "2+ consecutive wins in a league run"
-        ),
-        AchievementDef(
-            id = "cr_royal_champion",
-            title = "ROYAL CHAMPION",
-            category = AchievementCategory.CLASH,
-            type = AchievementType.AUTO,
-            description = "4+ Gold trophies or 75+ career wins"
-        ),
-        AchievementDef(
-            id = "cr_mega_streak",
-            title = "MEGA STREAK",
-            category = AchievementCategory.CLASH,
-            type = AchievementType.AUTO,
-            description = "6+ consecutive wins in a night"
-        ),
-        AchievementDef(
-            id = "cr_log_bait",
-            title = "LOG BAIT",
-            category = AchievementCategory.CLASH,
-            type = AchievementType.AUTO,
-            description = "Attributed 3+ career CLUTCH tags"
-        ),
-        AchievementDef(
-            id = "cr_tower_trade",
-            title = "TOWER TRADE",
-            category = AchievementCategory.CLASH,
-            type = AchievementType.AUTO,
-            description = "Finished a night at exactly 50% win rate (4+ rounds)"
-        ),
-        AchievementDef(
-            id = "cr_clan_war",
-            title = "CLAN WAR",
-            category = AchievementCategory.CLASH,
-            type = AchievementType.AUTO,
-            description = "Played 15+ total league rounds"
-        ),
-        AchievementDef(
-            id = "cr_hee_hee_hee_haw",
-            title = "HEE HEE HEE HAW",
-            category = AchievementCategory.CLASH,
-            type = AchievementType.MANUAL,
-            description = "Peak pool-hall banter or brutal mind game"
-        ),
-        AchievementDef(
-            id = "cr_mid_ladder_menace",
-            title = "MID-LADDER MENACE",
-            category = AchievementCategory.CLASH,
-            type = AchievementType.MANUAL,
-            description = "Chaotic style that disrupts everyone's rhythm"
-        ),
-        AchievementDef(
-            id = "cr_elixir_leak",
-            title = "ELIXIR LEAK",
-            category = AchievementCategory.CLASH,
-            type = AchievementType.MANUAL,
-            description = "Overthought an easy shot and gave away control"
-        ),
-        AchievementDef(
-            id = "cr_goblin_barrel",
-            title = "GOBLIN BARREL",
-            category = AchievementCategory.CLASH,
-            type = AchievementType.MANUAL,
-            description = "Sneaky rail-hugger that caught everyone sleeping"
-        ),
+        // ---- CLASH ROYALE (15: 13 AUTO + 2 MANUAL) ----
+        AchievementDef("cr_three_crown", "THREE CROWN", AchievementCategory.CLASH, AchievementType.AUTO, "3+ podium finishes or 3 CLEAN SHEET tags"),
+        AchievementDef("cr_clutch_log", "CLUTCH LOG", AchievementCategory.CLASH, AchievementType.AUTO, "Attributed a CLUTCH tag"),
+        AchievementDef("cr_reverse_sweep", "REVERSE SWEEP", AchievementCategory.CLASH, AchievementType.AUTO, "REVERSE SWEEP tag or won Final after losing Q1"),
+        AchievementDef("cr_arena_vet", "ARENA VET", AchievementCategory.CLASH, AchievementType.AUTO, "Played in 3+ completed nights"),
+        AchievementDef("cr_win_streak", "WIN STREAK", AchievementCategory.CLASH, AchievementType.AUTO, "2+ consecutive wins in a league run"),
+        AchievementDef("cr_royal_champion", "ROYAL CHAMPION", AchievementCategory.CLASH, AchievementType.AUTO, "4+ Gold trophies or 75+ career wins"),
+        AchievementDef("cr_mega_streak", "MEGA STREAK", AchievementCategory.CLASH, AchievementType.AUTO, "6+ consecutive wins in a night"),
+        AchievementDef("cr_log_bait", "LOG BAIT", AchievementCategory.CLASH, AchievementType.AUTO, "Attributed 3+ career CLUTCH tags"),
+        AchievementDef("cr_tower_trade", "TOWER TRADE", AchievementCategory.CLASH, AchievementType.AUTO, "Finished a night at exactly 50% win rate (4+ rounds)"),
+        AchievementDef("cr_clan_war", "CLAN WAR", AchievementCategory.CLASH, AchievementType.AUTO, "Played 15+ total league rounds"),
+        AchievementDef("cr_ultimate_champ", "ULTIMATE CHAMPION", AchievementCategory.CLASH, AchievementType.AUTO, "50+ career wins AND 3+ Gold trophies"),
+        AchievementDef("cr_grand_master", "GRAND MASTER", AchievementCategory.CLASH, AchievementType.AUTO, "Finished Top 3 in 8+ completed nights"),
+        AchievementDef("cr_win_machine", "WIN MACHINE", AchievementCategory.CLASH, AchievementType.AUTO, "12+ consecutive wins in a night"),
+        AchievementDef("cr_hee_hee_hee_haw", "HEE HEE HEE HAW", AchievementCategory.CLASH, AchievementType.MANUAL, "Peak pool-hall banter or brutal mind game"),
+        AchievementDef("cr_mid_ladder_menace", "MID-LADDER MENACE", AchievementCategory.CLASH, AchievementType.MANUAL, "Chaotic style that disrupts everyone's rhythm"),
 
-        // ---- MLBB (13: 10 AUTO + 3 MANUAL) ----
-        AchievementDef(
-            id = "mlbb_savage",
-            title = "SAVAGE",
-            category = AchievementCategory.MLBB,
-            type = AchievementType.AUTO,
-            description = "5+ consecutive wins in a streak"
-        ),
-        AchievementDef(
-            id = "mlbb_maniac",
-            title = "MANIAC",
-            category = AchievementCategory.MLBB,
-            type = AchievementType.AUTO,
-            description = "4+ consecutive wins in a streak"
-        ),
-        AchievementDef(
-            id = "mlbb_unstoppable",
-            title = "UNSTOPPABLE",
-            category = AchievementCategory.MLBB,
-            type = AchievementType.AUTO,
-            description = "60%+ win rate across a completed night (4+ games)"
-        ),
-        AchievementDef(
-            id = "mlbb_first_blood",
-            title = "FIRST BLOOD",
-            category = AchievementCategory.MLBB,
-            type = AchievementType.AUTO,
-            description = "Won Round 1 of any league night"
-        ),
-        AchievementDef(
-            id = "mlbb_team_player",
-            title = "TEAM PLAYER",
-            category = AchievementCategory.MLBB,
-            type = AchievementType.AUTO,
-            description = "Played 10+ total 2v2 league frames"
-        ),
-        AchievementDef(
-            id = "mlbb_mythic",
-            title = "MYTHIC",
-            category = AchievementCategory.MLBB,
-            type = AchievementType.AUTO,
-            description = "Played 30+ total league rounds"
-        ),
-        AchievementDef(
-            id = "mlbb_legend",
-            title = "LEGEND",
-            category = AchievementCategory.MLBB,
-            type = AchievementType.AUTO,
-            description = "2+ Gold trophies or 30+ career wins"
-        ),
-        AchievementDef(
-            id = "mlbb_godlike",
-            title = "GODLIKE",
-            category = AchievementCategory.MLBB,
-            type = AchievementType.AUTO,
-            description = "7+ consecutive wins in a night"
-        ),
-        AchievementDef(
-            id = "mlbb_wicked_sick",
-            title = "WICKED SICK",
-            category = AchievementCategory.MLBB,
-            type = AchievementType.AUTO,
-            description = "60%+ win rate in 3+ completed nights (4+ games each)"
-        ),
-        AchievementDef(
-            id = "mlbb_assist_king",
-            title = "ASSIST KING",
-            category = AchievementCategory.MLBB,
-            type = AchievementType.AUTO,
-            description = "Won with 4+ different 2v2 partners"
-        ),
-        AchievementDef(
-            id = "mlbb_mvp_loss",
-            title = "MVP LOSS",
-            category = AchievementCategory.MLBB,
-            type = AchievementType.MANUAL,
-            description = "Played lights-out and still dropped the night"
-        ),
-        AchievementDef(
-            id = "mlbb_lord_steal",
-            title = "LORD STEAL",
-            category = AchievementCategory.MLBB,
-            type = AchievementType.MANUAL,
-            description = "Snatched the 8-ball right after opponent cleared"
-        ),
-        AchievementDef(
-            id = "mlbb_split_push",
-            title = "SPLIT PUSH",
-            category = AchievementCategory.MLBB,
-            type = AchievementType.MANUAL,
-            description = "Quietly cleared your balls while everyone watched drama"
-        ),
+        // ---- MLBB (14: 12 AUTO + 2 MANUAL) ----
+        AchievementDef("mlbb_savage", "SAVAGE", AchievementCategory.MLBB, AchievementType.AUTO, "5+ consecutive wins in a streak"),
+        AchievementDef("mlbb_maniac", "MANIAC", AchievementCategory.MLBB, AchievementType.AUTO, "4+ consecutive wins in a streak"),
+        AchievementDef("mlbb_unstoppable", "UNSTOPPABLE", AchievementCategory.MLBB, AchievementType.AUTO, "60%+ win rate across a completed night (4+ games)"),
+        AchievementDef("mlbb_first_blood", "FIRST BLOOD", AchievementCategory.MLBB, AchievementType.AUTO, "Won Round 1 of any league night"),
+        AchievementDef("mlbb_team_player", "TEAM PLAYER", AchievementCategory.MLBB, AchievementType.AUTO, "Played 10+ total 2v2 league frames"),
+        AchievementDef("mlbb_mythic", "MYTHIC", AchievementCategory.MLBB, AchievementType.AUTO, "Played 30+ total league rounds"),
+        AchievementDef("mlbb_legend", "LEGEND", AchievementCategory.MLBB, AchievementType.AUTO, "2+ Gold trophies or 30+ career wins"),
+        AchievementDef("mlbb_godlike", "GODLIKE", AchievementCategory.MLBB, AchievementType.AUTO, "7+ consecutive wins in a night"),
+        AchievementDef("mlbb_wicked_sick", "WICKED SICK", AchievementCategory.MLBB, AchievementType.AUTO, "60%+ win rate in 3+ completed nights (4+ games each)"),
+        AchievementDef("mlbb_assist_king", "ASSIST KING", AchievementCategory.MLBB, AchievementType.AUTO, "Won with 4+ different 2v2 partners"),
+        AchievementDef("mlbb_mythical_glory", "MYTHICAL GLORY", AchievementCategory.MLBB, AchievementType.AUTO, "Played 200+ total league rounds"),
+        AchievementDef("mlbb_supreme", "SUPREME", AchievementCategory.MLBB, AchievementType.AUTO, "60%+ win rate in 5+ completed nights (4+ games each)"),
+        AchievementDef("mlbb_mvp_loss", "MVP LOSS", AchievementCategory.MLBB, AchievementType.MANUAL, "Played lights-out and still dropped the night"),
+        AchievementDef("mlbb_lord_steal", "LORD STEAL", AchievementCategory.MLBB, AchievementType.MANUAL, "Snatched the 8-ball right after opponent cleared"),
 
-        // ---- MINECRAFT (13: 9 AUTO + 4 MANUAL) ----
-        AchievementDef(
-            id = "mc_netherite",
-            title = "NETHERITE",
-            category = AchievementCategory.MINECRAFT,
-            type = AchievementType.AUTO,
-            description = "15+ all-time wins or 2+ Gold cups"
-        ),
-        AchievementDef(
-            id = "mc_diamond",
-            title = "DIAMOND",
-            category = AchievementCategory.MINECRAFT,
-            type = AchievementType.AUTO,
-            description = "Collected Gold, Silver, and Bronze trophies"
-        ),
-        AchievementDef(
-            id = "mc_banker",
-            title = "BANKER",
-            category = AchievementCategory.MINECRAFT,
-            type = AchievementType.AUTO,
-            description = "Attributed a BANK SHOT tag"
-        ),
-        AchievementDef(
-            id = "mc_combo_crafter",
-            title = "COMBO CRAFTER",
-            category = AchievementCategory.MINECRAFT,
-            type = AchievementType.AUTO,
-            description = "Attributed a COMBO tag"
-        ),
-        AchievementDef(
-            id = "mc_obsidian",
-            title = "OBSIDIAN",
-            category = AchievementCategory.MINECRAFT,
-            type = AchievementType.AUTO,
-            description = "Played 75+ total league rounds"
-        ),
-        AchievementDef(
-            id = "mc_emerald",
-            title = "EMERALD TRADER",
-            category = AchievementCategory.MINECRAFT,
-            type = AchievementType.AUTO,
-            description = "Won with 5+ different 2v2 partners"
-        ),
-        AchievementDef(
-            id = "mc_enchanted_cue",
-            title = "ENCHANTED CUE",
-            category = AchievementCategory.MINECRAFT,
-            type = AchievementType.AUTO,
-            description = "Attributed 3+ career BANK SHOT tags"
-        ),
-        AchievementDef(
-            id = "mc_redstone_master",
-            title = "REDSTONE MASTER",
-            category = AchievementCategory.MINECRAFT,
-            type = AchievementType.AUTO,
-            description = "Attributed 3+ career COMBO tags"
-        ),
-        AchievementDef(
-            id = "mc_ender_dragon",
-            title = "ENDER DRAGON",
-            category = AchievementCategory.MINECRAFT,
-            type = AchievementType.AUTO,
-            description = "Won 4+ Grand Final trophies"
-        ),
-        AchievementDef(
-            id = "mc_creeper",
-            title = "CREEPER",
-            category = AchievementCategory.MINECRAFT,
-            type = AchievementType.MANUAL,
-            description = "Silent spoiler who ruined someone's run"
-        ),
-        AchievementDef(
-            id = "mc_totem_of_undying",
-            title = "TOTEM OF UNDYING",
-            category = AchievementCategory.MINECRAFT,
-            type = AchievementType.MANUAL,
-            description = "Survived an impossible miss to win the frame"
-        ),
-        AchievementDef(
-            id = "mc_speedrun",
-            title = "SPEEDRUN",
-            category = AchievementCategory.MINECRAFT,
-            type = AchievementType.MANUAL,
-            description = "Fastest rack finish of the entire night"
-        ),
-        AchievementDef(
-            id = "mc_golden_apple",
-            title = "GOLDEN APPLE",
-            category = AchievementCategory.MINECRAFT,
-            type = AchievementType.MANUAL,
-            description = "Clutch save right when defeat looked guaranteed"
-        ),
+        // ---- MINECRAFT (13: 11 AUTO + 2 MANUAL) ----
+        AchievementDef("mc_netherite", "NETHERITE", AchievementCategory.MINECRAFT, AchievementType.AUTO, "15+ all-time wins or 2+ Gold cups"),
+        AchievementDef("mc_diamond", "DIAMOND", AchievementCategory.MINECRAFT, AchievementType.AUTO, "Collected Gold, Silver, and Bronze trophies"),
+        AchievementDef("mc_banker", "BANKER", AchievementCategory.MINECRAFT, AchievementType.AUTO, "Attributed a BANK SHOT tag"),
+        AchievementDef("mc_combo_crafter", "COMBO CRAFTER", AchievementCategory.MINECRAFT, AchievementType.AUTO, "Attributed a COMBO tag"),
+        AchievementDef("mc_obsidian", "OBSIDIAN", AchievementCategory.MINECRAFT, AchievementType.AUTO, "Played 75+ total league rounds"),
+        AchievementDef("mc_emerald", "EMERALD TRADER", AchievementCategory.MINECRAFT, AchievementType.AUTO, "Won with 5+ different 2v2 partners"),
+        AchievementDef("mc_enchanted_cue", "ENCHANTED CUE", AchievementCategory.MINECRAFT, AchievementType.AUTO, "Attributed 3+ career BANK SHOT tags"),
+        AchievementDef("mc_redstone_master", "REDSTONE MASTER", AchievementCategory.MINECRAFT, AchievementType.AUTO, "Attributed 3+ career COMBO tags"),
+        AchievementDef("mc_ender_dragon", "ENDER DRAGON", AchievementCategory.MINECRAFT, AchievementType.AUTO, "Won 4+ Grand Final trophies"),
+        AchievementDef("mc_bedrock_god", "BEDROCK", AchievementCategory.MINECRAFT, AchievementType.AUTO, "Played in 50+ completed nights"),
+        AchievementDef("mc_beacon", "BEACON", AchievementCategory.MINECRAFT, AchievementType.AUTO, "Earned 5+ career Bronze trophies"),
+        AchievementDef("mc_creeper", "CREEPER", AchievementCategory.MINECRAFT, AchievementType.MANUAL, "Silent spoiler who ruined someone's run"),
+        AchievementDef("mc_totem_of_undying", "TOTEM OF UNDYING", AchievementCategory.MINECRAFT, AchievementType.MANUAL, "Survived an impossible miss to win the frame"),
 
-        // ---- MINI MILITIA (16: 12 AUTO + 4 MANUAL) ----
-        AchievementDef(
-            id = "mm_dual_wield",
-            title = "DUAL WIELD",
-            category = AchievementCategory.MINI_MILITIA,
-            type = AchievementType.AUTO,
-            description = "Won with 2+ different partners in one night"
-        ),
-        AchievementDef(
-            id = "mm_airstrike",
-            title = "AIRSTRIKE",
-            category = AchievementCategory.MINI_MILITIA,
-            type = AchievementType.AUTO,
-            description = "BREAK & RUN tag or won RD 01 and RD 02"
-        ),
-        AchievementDef(
-            id = "mm_solo_survivor",
-            title = "SOLO SURVIVOR",
-            category = AchievementCategory.MINI_MILITIA,
-            type = AchievementType.AUTO,
-            description = "Won a tiebreaker or reached Final from #4 seed"
-        ),
-        AchievementDef(
-            id = "mm_rambo",
-            title = "RAMBO",
-            category = AchievementCategory.MINI_MILITIA,
-            type = AchievementType.AUTO,
-            description = "4+ total wins in a single night"
-        ),
-        AchievementDef(
-            id = "mm_sniper",
-            title = "SNIPER",
-            category = AchievementCategory.MINI_MILITIA,
-            type = AchievementType.AUTO,
-            description = "Attributed a BANK SHOT or COMBO tag"
-        ),
-        AchievementDef(
-            id = "mm_kill_streak",
-            title = "KILL STREAK",
-            category = AchievementCategory.MINI_MILITIA,
-            type = AchievementType.AUTO,
-            description = "3+ consecutive wins in a night"
-        ),
-        AchievementDef(
-            id = "mm_deathmatch_pro",
-            title = "DEATHMATCH PRO",
-            category = AchievementCategory.MINI_MILITIA,
-            type = AchievementType.AUTO,
-            description = "Played 2+ nights with 50%+ career win rate"
-        ),
-        AchievementDef(
-            id = "mm_headhunter",
-            title = "HEADHUNTER",
-            category = AchievementCategory.MINI_MILITIA,
-            type = AchievementType.AUTO,
-            description = "Won 5+ career playoff matches"
-        ),
-        AchievementDef(
-            id = "mm_god_tier",
-            title = "GOD TIER",
-            category = AchievementCategory.MINI_MILITIA,
-            type = AchievementType.AUTO,
-            description = "8+ consecutive wins in a night"
-        ),
-        AchievementDef(
-            id = "mm_lone_wolf",
-            title = "LONE WOLF",
-            category = AchievementCategory.MINI_MILITIA,
-            type = AchievementType.AUTO,
-            description = "Finished Top 2 in league stage (5+ rounds)"
-        ),
-        AchievementDef(
-            id = "mm_veteran_pilot",
-            title = "VETERAN PILOT",
-            category = AchievementCategory.MINI_MILITIA,
-            type = AchievementType.AUTO,
-            description = "Played in 12+ completed nights"
-        ),
-        AchievementDef(
-            id = "mm_nuke",
-            title = "NUKE",
-            category = AchievementCategory.MINI_MILITIA,
-            type = AchievementType.AUTO,
-            description = "5+ total wins in a single night"
-        ),
-        AchievementDef(
-            id = "mm_out_of_ammo",
-            title = "OUT OF AMMO",
-            category = AchievementCategory.MINI_MILITIA,
-            type = AchievementType.MANUAL,
-            description = "Missed an easy 8-ball with the table wide open"
-        ),
-        AchievementDef(
-            id = "mm_camper",
-            title = "CAMPER",
-            category = AchievementCategory.MINI_MILITIA,
-            type = AchievementType.MANUAL,
-            description = "Safety-locked every opponent until they cracked"
-        ),
-        AchievementDef(
-            id = "mm_suicide_bomb",
-            title = "SUICIDE BOMB",
-            category = AchievementCategory.MINI_MILITIA,
-            type = AchievementType.MANUAL,
-            description = "Scratched on the 8-ball and lost on the spot"
-        ),
-        AchievementDef(
-            id = "mm_friendly_fire",
-            title = "FRIENDLY FIRE",
-            category = AchievementCategory.MINI_MILITIA,
-            type = AchievementType.MANUAL,
-            description = "Accidental kiss that blocked or potted your partner"
-        ),
+        // ---- MINI MILITIA (15: 14 AUTO + 1 MANUAL) ----
+        AchievementDef("mm_dual_wield", "DUAL WIELD", AchievementCategory.MINI_MILITIA, AchievementType.AUTO, "Won with 2+ different partners in one night"),
+        AchievementDef("mm_airstrike", "AIRSTRIKE", AchievementCategory.MINI_MILITIA, AchievementType.AUTO, "BREAK & RUN tag or won RD 01 and RD 02"),
+        AchievementDef("mm_solo_survivor", "SOLO SURVIVOR", AchievementCategory.MINI_MILITIA, AchievementType.AUTO, "Won a tiebreaker or reached Final from #4 seed"),
+        AchievementDef("mm_rambo", "RAMBO", AchievementCategory.MINI_MILITIA, AchievementType.AUTO, "4+ total wins in a single night"),
+        AchievementDef("mm_sniper", "SNIPER", AchievementCategory.MINI_MILITIA, AchievementType.AUTO, "Attributed a BANK SHOT or COMBO tag"),
+        AchievementDef("mm_kill_streak", "KILL STREAK", AchievementCategory.MINI_MILITIA, AchievementType.AUTO, "3+ consecutive wins in a night"),
+        AchievementDef("mm_deathmatch_pro", "DEATHMATCH PRO", AchievementCategory.MINI_MILITIA, AchievementType.AUTO, "Played 2+ nights with 50%+ career win rate"),
+        AchievementDef("mm_headhunter", "HEADHUNTER", AchievementCategory.MINI_MILITIA, AchievementType.AUTO, "Won 5+ career playoff matches"),
+        AchievementDef("mm_god_tier", "GOD TIER", AchievementCategory.MINI_MILITIA, AchievementType.AUTO, "8+ consecutive wins in a night"),
+        AchievementDef("mm_lone_wolf", "LONE WOLF", AchievementCategory.MINI_MILITIA, AchievementType.AUTO, "Finished Top 2 in league stage (5+ rounds)"),
+        AchievementDef("mm_veteran_pilot", "VETERAN PILOT", AchievementCategory.MINI_MILITIA, AchievementType.AUTO, "Played in 12+ completed nights"),
+        AchievementDef("mm_nuke", "NUKE", AchievementCategory.MINI_MILITIA, AchievementType.AUTO, "5+ total wins in a single night"),
+        AchievementDef("mm_commander", "COMMANDER", AchievementCategory.MINI_MILITIA, AchievementType.AUTO, "Won 15+ career playoff matches"),
+        AchievementDef("mm_juggernaut", "JUGGERNAUT", AchievementCategory.MINI_MILITIA, AchievementType.AUTO, "7+ total wins in a single night"),
+        AchievementDef("mm_suicide_bomb", "SUICIDE BOMB", AchievementCategory.MINI_MILITIA, AchievementType.MANUAL, "Scratched on the 8-ball and lost on the spot"),
 
-        // ---- AMONG US (15: 12 AUTO + 3 MANUAL) ----
-        AchievementDef(
-            id = "sus_impostor",
-            title = "IMPOSTOR",
-            category = AchievementCategory.AMONG_US,
-            type = AchievementType.AUTO,
-            description = "Beat the #1 seed or defending champ in playoffs"
-        ),
-        AchievementDef(
-            id = "sus_crewmate",
-            title = "CREWMATE",
-            category = AchievementCategory.AMONG_US,
-            type = AchievementType.AUTO,
-            description = "Attributed a CLUTCH or CLEAN SHEET tag"
-        ),
-        AchievementDef(
-            id = "sus_task_master",
-            title = "TASK MASTER",
-            category = AchievementCategory.AMONG_US,
-            type = AchievementType.AUTO,
-            description = "Won 8+ total league frames across History"
-        ),
-        AchievementDef(
-            id = "sus_hard_carry",
-            title = "HARD CARRY",
-            category = AchievementCategory.AMONG_US,
-            type = AchievementType.AUTO,
-            description = "Won 3+ frames as the BREAK player in one night"
-        ),
-        AchievementDef(
-            id = "sus_emergency_meeting",
-            title = "EMERGENCY MEETING",
-            category = AchievementCategory.AMONG_US,
-            type = AchievementType.AUTO,
-            description = "Played in a Tiebreaker frame"
-        ),
-        AchievementDef(
-            id = "sus_ejected",
-            title = "EJECTED",
-            category = AchievementCategory.AMONG_US,
-            type = AchievementType.AUTO,
-            description = "Finished in the prank-badge zone (4th–6th)"
-        ),
-        AchievementDef(
-            id = "sus_clear",
-            title = "CLEAR",
-            category = AchievementCategory.AMONG_US,
-            type = AchievementType.AUTO,
-            description = "Completed a night (3+ games) with zero foul tags"
-        ),
-        AchievementDef(
-            id = "sus_sabotage",
-            title = "SABOTAGE",
-            category = AchievementCategory.AMONG_US,
-            type = AchievementType.AUTO,
-            description = "Finished bottom 2 in 2+ completed nights"
-        ),
-        AchievementDef(
-            id = "sus_medbay_scan",
-            title = "MEDBAY SCAN",
-            category = AchievementCategory.AMONG_US,
-            type = AchievementType.AUTO,
-            description = "Completed 3+ nights with zero foul tags (3+ games)"
-        ),
-        AchievementDef(
-            id = "sus_shapeshifter",
-            title = "SHAPESHIFTER",
-            category = AchievementCategory.AMONG_US,
-            type = AchievementType.AUTO,
-            description = "Won 2+ career Tiebreaker frames"
-        ),
-        AchievementDef(
-            id = "sus_engineer",
-            title = "ENGINEER",
-            category = AchievementCategory.AMONG_US,
-            type = AchievementType.AUTO,
-            description = "Earned 2+ career Silver trophies"
-        ),
-        AchievementDef(
-            id = "sus_eject_vote",
-            title = "EJECT VOTE",
-            category = AchievementCategory.AMONG_US,
-            type = AchievementType.AUTO,
-            description = "Played in 2+ career Tiebreaker frames"
-        ),
-        AchievementDef(
-            id = "sus_self_report",
-            title = "SELF REPORT",
-            category = AchievementCategory.AMONG_US,
-            type = AchievementType.MANUAL,
-            description = "Called your own foul before anyone even noticed"
-        ),
-        AchievementDef(
-            id = "sus_vented",
-            title = "VENTED",
-            category = AchievementCategory.AMONG_US,
-            type = AchievementType.MANUAL,
-            description = "Pulled off a sneaky fluke shot nobody saw coming"
-        ),
-        AchievementDef(
-            id = "sus_sus",
-            title = "SUS",
-            category = AchievementCategory.AMONG_US,
-            type = AchievementType.MANUAL,
-            description = "Questionable pocket call or suspiciously lucky kiss"
-        ),
+        // ---- AMONG US (16: 14 AUTO + 2 MANUAL) ----
+        AchievementDef("sus_impostor", "IMPOSTOR", AchievementCategory.AMONG_US, AchievementType.AUTO, "Beat the #1 seed or defending champ in playoffs"),
+        AchievementDef("sus_crewmate", "CREWMATE", AchievementCategory.AMONG_US, AchievementType.AUTO, "Attributed a CLUTCH or CLEAN SHEET tag"),
+        AchievementDef("sus_task_master", "TASK MASTER", AchievementCategory.AMONG_US, AchievementType.AUTO, "Won 8+ total league frames across History"),
+        AchievementDef("sus_hard_carry", "HARD CARRY", AchievementCategory.AMONG_US, AchievementType.AUTO, "Won 3+ frames as the BREAK player in one night"),
+        AchievementDef("sus_emergency_meeting", "EMERGENCY MEETING", AchievementCategory.AMONG_US, AchievementType.AUTO, "Played in a Tiebreaker frame"),
+        AchievementDef("sus_ejected", "EJECTED", AchievementCategory.AMONG_US, AchievementType.AUTO, "Finished in the prank-badge zone (4th–6th)"),
+        AchievementDef("sus_clear", "CLEAR", AchievementCategory.AMONG_US, AchievementType.AUTO, "Completed a night (3+ games) with zero foul tags"),
+        AchievementDef("sus_sabotage", "SABOTAGE", AchievementCategory.AMONG_US, AchievementType.AUTO, "Finished bottom 2 in 2+ completed nights"),
+        AchievementDef("sus_medbay_scan", "MEDBAY SCAN", AchievementCategory.AMONG_US, AchievementType.AUTO, "Completed 3+ nights with zero foul tags (3+ games)"),
+        AchievementDef("sus_shapeshifter", "SHAPESHIFTER", AchievementCategory.AMONG_US, AchievementType.AUTO, "Won 2+ career Tiebreaker frames"),
+        AchievementDef("sus_engineer", "ENGINEER", AchievementCategory.AMONG_US, AchievementType.AUTO, "Earned 2+ career Silver trophies"),
+        AchievementDef("sus_eject_vote", "EJECT VOTE", AchievementCategory.AMONG_US, AchievementType.AUTO, "Played in 2+ career Tiebreaker frames"),
+        AchievementDef("sus_detective", "DETECTIVE", AchievementCategory.AMONG_US, AchievementType.AUTO, "Beat your career Nemesis 3+ times"),
+        AchievementDef("sus_veteran_crew", "VETERAN CREW", AchievementCategory.AMONG_US, AchievementType.AUTO, "Completed 10+ nights with zero foul tags"),
+        AchievementDef("sus_self_report", "SELF REPORT", AchievementCategory.AMONG_US, AchievementType.MANUAL, "Called your own foul before anyone even noticed"),
+        AchievementDef("sus_sus", "SUS", AchievementCategory.AMONG_US, AchievementType.MANUAL, "Questionable pocket call or suspiciously lucky kiss"),
 
-        // ---- TEMPLE RUN (10: 8 AUTO + 2 MANUAL) ----
-        AchievementDef(
-            id = "tr_demon_monkey",
-            title = "DEMON MONKEY",
-            category = AchievementCategory.TEMPLE_RUN,
-            type = AchievementType.AUTO,
-            description = "Took 3+ losses in a single night"
-        ),
-        AchievementDef(
-            id = "tr_idol_thief",
-            title = "IDOL THIEF",
-            category = AchievementCategory.TEMPLE_RUN,
-            type = AchievementType.AUTO,
-            description = "Won the championship on your debut night"
-        ),
-        AchievementDef(
-            id = "tr_mega_coin",
-            title = "MEGA COIN",
-            category = AchievementCategory.TEMPLE_RUN,
-            type = AchievementType.AUTO,
-            description = "50+ all-time career wins"
-        ),
-        AchievementDef(
-            id = "tr_shield_run",
-            title = "SHIELD RUN",
-            category = AchievementCategory.TEMPLE_RUN,
-            type = AchievementType.AUTO,
-            description = "Finished a night with ≤1 loss (min. 4 rounds)"
-        ),
-        AchievementDef(
-            id = "tr_zip_line",
-            title = "ZIP LINE",
-            category = AchievementCategory.TEMPLE_RUN,
-            type = AchievementType.AUTO,
-            description = "Won 3 consecutive playoff/final matches"
-        ),
-        AchievementDef(
-            id = "tr_resurrect",
-            title = "RESURRECT",
-            category = AchievementCategory.TEMPLE_RUN,
-            type = AchievementType.AUTO,
-            description = "Won a match immediately after a loss"
-        ),
-        AchievementDef(
-            id = "tr_speed_boost",
-            title = "SPEED BOOST",
-            category = AchievementCategory.TEMPLE_RUN,
-            type = AchievementType.AUTO,
-            description = "Won both RD 01 and RD 02 of a night"
-        ),
-        AchievementDef(
-            id = "tr_ancient_relic",
-            title = "ANCIENT RELIC",
-            category = AchievementCategory.TEMPLE_RUN,
-            type = AchievementType.AUTO,
-            description = "Played 10+ total completed nights"
-        ),
-        AchievementDef(
-            id = "tr_stumbled",
-            title = "STUMBLED",
-            category = AchievementCategory.TEMPLE_RUN,
-            type = AchievementType.MANUAL,
-            description = "Tripped or fouled right before the final 8-ball"
-        ),
-        AchievementDef(
-            id = "tr_cliff_drop",
-            title = "CLIFF DROP",
-            category = AchievementCategory.TEMPLE_RUN,
-            type = AchievementType.MANUAL,
-            description = "Blew a massive lead right off the edge"
-        ),
+        // ---- TEMPLE RUN (11: 10 AUTO + 1 MANUAL) ----
+        AchievementDef("tr_demon_monkey", "DEMON MONKEY", AchievementCategory.TEMPLE_RUN, AchievementType.AUTO, "Took 3+ losses in a single night"),
+        AchievementDef("tr_idol_thief", "IDOL THIEF", AchievementCategory.TEMPLE_RUN, AchievementType.AUTO, "Won the championship on your debut night"),
+        AchievementDef("tr_mega_coin", "MEGA COIN", AchievementCategory.TEMPLE_RUN, AchievementType.AUTO, "50+ all-time career wins"),
+        AchievementDef("tr_shield_run", "SHIELD RUN", AchievementCategory.TEMPLE_RUN, AchievementType.AUTO, "Finished a night with ≤1 loss (min. 4 rounds)"),
+        AchievementDef("tr_zip_line", "ZIP LINE", AchievementCategory.TEMPLE_RUN, AchievementType.AUTO, "Won 3 consecutive playoff/final matches"),
+        AchievementDef("tr_resurrect", "RESURRECT", AchievementCategory.TEMPLE_RUN, AchievementType.AUTO, "Won a match immediately after a loss"),
+        AchievementDef("tr_speed_boost", "SPEED BOOST", AchievementCategory.TEMPLE_RUN, AchievementType.AUTO, "Won both RD 01 and RD 02 of a night"),
+        AchievementDef("tr_ancient_relic", "ANCIENT RELIC", AchievementCategory.TEMPLE_RUN, AchievementType.AUTO, "Played 10+ total completed nights"),
+        AchievementDef("tr_eternal_runner", "ETERNAL RUNNER", AchievementCategory.TEMPLE_RUN, AchievementType.AUTO, "Played 40+ total completed nights"),
+        AchievementDef("tr_legend_idol", "LEGEND IDOL", AchievementCategory.TEMPLE_RUN, AchievementType.AUTO, "5+ Gold AND 3+ Silver trophies"),
+        AchievementDef("tr_cliff_drop", "CLIFF DROP", AchievementCategory.TEMPLE_RUN, AchievementType.MANUAL, "Blew a massive lead right off the edge"),
 
-        // ---- SUBWAY SURFERS (10: 8 AUTO + 2 MANUAL) ----
-        AchievementDef(
-            id = "ss_hoverboard",
-            title = "HOVERBOARD",
-            category = AchievementCategory.SUBWAY_SURFERS,
-            type = AchievementType.AUTO,
-            description = "Won a Tiebreaker to survive elimination"
-        ),
-        AchievementDef(
-            id = "ss_jetpack",
-            title = "JETPACK",
-            category = AchievementCategory.SUBWAY_SURFERS,
-            type = AchievementType.AUTO,
-            description = "Won 4 rounds in a row in a night"
-        ),
-        AchievementDef(
-            id = "ss_coin_magnet",
-            title = "COIN MAGNET",
-            category = AchievementCategory.SUBWAY_SURFERS,
-            type = AchievementType.AUTO,
-            description = "Won 10+ rounds with the same partner across nights"
-        ),
-        AchievementDef(
-            id = "ss_super_sneakers",
-            title = "SUPER SNEAKERS",
-            category = AchievementCategory.SUBWAY_SURFERS,
-            type = AchievementType.AUTO,
-            description = "Beat the #1 league seed in playoffs"
-        ),
-        AchievementDef(
-            id = "ss_mystery_box",
-            title = "MYSTERY BOX",
-            category = AchievementCategory.SUBWAY_SURFERS,
-            type = AchievementType.AUTO,
-            description = "Won with 5+ different 2v2 partners"
-        ),
-        AchievementDef(
-            id = "ss_score_multiplier",
-            title = "SCORE MULTIPLIER",
-            category = AchievementCategory.SUBWAY_SURFERS,
-            type = AchievementType.AUTO,
-            description = "70%+ career win rate (min. 15 rounds)"
-        ),
-        AchievementDef(
-            id = "ss_high_score",
-            title = "HIGH SCORE",
-            category = AchievementCategory.SUBWAY_SURFERS,
-            type = AchievementType.AUTO,
-            description = "Single-night best of 5+ wins"
-        ),
-        AchievementDef(
-            id = "ss_world_tour",
-            title = "WORLD TOUR",
-            category = AchievementCategory.SUBWAY_SURFERS,
-            type = AchievementType.AUTO,
-            description = "Played 20+ total rounds across nights"
-        ),
-        AchievementDef(
-            id = "ss_train_crash",
-            title = "TRAIN CRASH",
-            category = AchievementCategory.SUBWAY_SURFERS,
-            type = AchievementType.MANUAL,
-            description = "Scratched head-on into the final black ball"
-        ),
-        AchievementDef(
-            id = "ss_inspector_caught",
-            title = "INSPECTOR CAUGHT",
-            category = AchievementCategory.SUBWAY_SURFERS,
-            type = AchievementType.MANUAL,
-            description = "Got busted on a foul or sneaky safety call"
-        ),
+        // ---- SUBWAY SURFERS (11: 10 AUTO + 1 MANUAL) ----
+        AchievementDef("ss_hoverboard", "HOVERBOARD", AchievementCategory.SUBWAY_SURFERS, AchievementType.AUTO, "Won a Tiebreaker to survive elimination"),
+        AchievementDef("ss_jetpack", "JETPACK", AchievementCategory.SUBWAY_SURFERS, AchievementType.AUTO, "Won 4 rounds in a row in a night"),
+        AchievementDef("ss_coin_magnet", "COIN MAGNET", AchievementCategory.SUBWAY_SURFERS, AchievementType.AUTO, "Won 10+ rounds with the same partner across nights"),
+        AchievementDef("ss_super_sneakers", "SUPER SNEAKERS", AchievementCategory.SUBWAY_SURFERS, AchievementType.AUTO, "Beat the #1 league seed in playoffs"),
+        AchievementDef("ss_mystery_box", "MYSTERY BOX", AchievementCategory.SUBWAY_SURFERS, AchievementType.AUTO, "Won with 5+ different 2v2 partners"),
+        AchievementDef("ss_score_multiplier", "SCORE MULTIPLIER", AchievementCategory.SUBWAY_SURFERS, AchievementType.AUTO, "70%+ career win rate (min. 15 rounds)"),
+        AchievementDef("ss_high_score", "HIGH SCORE", AchievementCategory.SUBWAY_SURFERS, AchievementType.AUTO, "Single-night best of 5+ wins"),
+        AchievementDef("ss_world_tour", "WORLD TOUR", AchievementCategory.SUBWAY_SURFERS, AchievementType.AUTO, "Played 20+ total rounds across nights"),
+        AchievementDef("ss_mega_multiplier", "MEGA MULTIPLIER", AchievementCategory.SUBWAY_SURFERS, AchievementType.AUTO, "80%+ career win rate (min. 20 rounds)"),
+        AchievementDef("ss_top_run", "TOP RUN", AchievementCategory.SUBWAY_SURFERS, AchievementType.AUTO, "Single-night record of 8+ wins"),
+        AchievementDef("ss_train_crash", "TRAIN CRASH", AchievementCategory.SUBWAY_SURFERS, AchievementType.MANUAL, "Scratched head-on into the final black ball"),
 
-        // ---- LUDO KING (10: 8 AUTO + 2 MANUAL) ----
-        AchievementDef(
-            id = "ludo_six_on_six",
-            title = "SIX ON SIX",
-            category = AchievementCategory.LUDO_KING,
-            type = AchievementType.AUTO,
-            description = "Won 6+ rounds in a single night"
-        ),
-        AchievementDef(
-            id = "ludo_triple_six",
-            title = "TRIPLE SIX",
-            category = AchievementCategory.LUDO_KING,
-            type = AchievementType.AUTO,
-            description = "Won 3 consecutive rounds in a night"
-        ),
-        AchievementDef(
-            id = "ludo_safe_zone",
-            title = "SAFE ZONE",
-            category = AchievementCategory.LUDO_KING,
-            type = AchievementType.AUTO,
-            description = "Finished a night without hitting bottom 2"
-        ),
-        AchievementDef(
-            id = "ludo_capture",
-            title = "CAPTURE",
-            category = AchievementCategory.LUDO_KING,
-            type = AchievementType.AUTO,
-            description = "Defeated the defending champion in a match"
-        ),
-        AchievementDef(
-            id = "ludo_home_run",
-            title = "HOME RUN",
-            category = AchievementCategory.LUDO_KING,
-            type = AchievementType.AUTO,
-            description = "Won the Grand Final"
-        ),
-        AchievementDef(
-            id = "ludo_double_trouble",
-            title = "DOUBLE TROUBLE",
-            category = AchievementCategory.LUDO_KING,
-            type = AchievementType.AUTO,
-            description = "Won 2+ nights' best-duo crowns with the same partner"
-        ),
-        AchievementDef(
-            id = "ludo_snake_eyes",
-            title = "SNAKE EYES",
-            category = AchievementCategory.LUDO_KING,
-            type = AchievementType.AUTO,
-            description = "2+ consecutive losses in a night"
-        ),
-        AchievementDef(
-            id = "ludo_king",
-            title = "LUDO KING",
-            category = AchievementCategory.LUDO_KING,
-            type = AchievementType.AUTO,
-            description = "Earned 3+ career Gold trophies"
-        ),
-        AchievementDef(
-            id = "ludo_cut_at_home",
-            title = "CUT AT HOME",
-            category = AchievementCategory.LUDO_KING,
-            type = AchievementType.MANUAL,
-            description = "Sniped someone's win right at the finish line"
-        ),
-        AchievementDef(
-            id = "ludo_blockade",
-            title = "BLOCKADE",
-            category = AchievementCategory.LUDO_KING,
-            type = AchievementType.MANUAL,
-            description = "Stalled and locked the table with brutal safety play"
-        ),
+        // ---- LUDO KING (11: 10 AUTO + 1 MANUAL) ----
+        AchievementDef("ludo_six_on_six", "SIX ON SIX", AchievementCategory.LUDO_KING, AchievementType.AUTO, "Won 6+ rounds in a single night"),
+        AchievementDef("ludo_triple_six", "TRIPLE SIX", AchievementCategory.LUDO_KING, AchievementType.AUTO, "Won 3 consecutive rounds in a night"),
+        AchievementDef("ludo_safe_zone", "SAFE ZONE", AchievementCategory.LUDO_KING, AchievementType.AUTO, "Finished a night without hitting bottom 2"),
+        AchievementDef("ludo_capture", "CAPTURE", AchievementCategory.LUDO_KING, AchievementType.AUTO, "Defeated the defending champion in a match"),
+        AchievementDef("ludo_home_run", "HOME RUN", AchievementCategory.LUDO_KING, AchievementType.AUTO, "Won the Grand Final"),
+        AchievementDef("ludo_double_trouble", "DOUBLE TROUBLE", AchievementCategory.LUDO_KING, AchievementType.AUTO, "Won 2+ nights' best-duo crowns with the same partner"),
+        AchievementDef("ludo_snake_eyes", "SNAKE EYES", AchievementCategory.LUDO_KING, AchievementType.AUTO, "2+ consecutive losses in a night"),
+        AchievementDef("ludo_king", "LUDO KING", AchievementCategory.LUDO_KING, AchievementType.AUTO, "Earned 3+ career Gold trophies"),
+        AchievementDef("ludo_emperor", "LUDO EMPEROR", AchievementCategory.LUDO_KING, AchievementType.AUTO, "Earned 6+ career Gold trophies"),
+        AchievementDef("ludo_unstoppable_roll", "SIX ROLL STREAK", AchievementCategory.LUDO_KING, AchievementType.AUTO, "Won 6 consecutive rounds in a night"),
+        AchievementDef("ludo_cut_at_home", "CUT AT HOME", AchievementCategory.LUDO_KING, AchievementType.MANUAL, "Sniped someone's win right at the finish line"),
 
-        // ---- MARVEL (10: 8 AUTO + 2 MANUAL) ----
-        AchievementDef(
-            id = "mvl_endgame",
-            title = "ENDGAME",
-            category = AchievementCategory.MARVEL,
-            type = AchievementType.AUTO,
-            description = "Won Grand Final after coming through Eliminator/Q2"
-        ),
-        AchievementDef(
-            id = "mvl_infinity_snap",
-            title = "INFINITY SNAP",
-            category = AchievementCategory.MARVEL,
-            type = AchievementType.AUTO,
-            description = "Attributed 5+ career BREAK & RUN tags"
-        ),
-        AchievementDef(
-            id = "mvl_avengers",
-            title = "AVENGERS",
-            category = AchievementCategory.MARVEL,
-            type = AchievementType.AUTO,
-            description = "Won 10+ total 2v2 league matches"
-        ),
-        AchievementDef(
-            id = "mvl_vibranium",
-            title = "VIBRANIUM",
-            category = AchievementCategory.MARVEL,
-            type = AchievementType.AUTO,
-            description = "Attributed 2+ career CLEAN SHEET tags"
-        ),
-        AchievementDef(
-            id = "mvl_web_slinger",
-            title = "WEB-SLINGER",
-            category = AchievementCategory.MARVEL,
-            type = AchievementType.AUTO,
-            description = "Attributed 3+ career COMBO tags"
-        ),
-        AchievementDef(
-            id = "mvl_thunder_god",
-            title = "THUNDER GOD",
-            category = AchievementCategory.MARVEL,
-            type = AchievementType.AUTO,
-            description = "Won 2+ completed nights back-to-back"
-        ),
-        AchievementDef(
-            id = "mvl_multiverse",
-            title = "MULTIVERSE",
-            category = AchievementCategory.MARVEL,
-            type = AchievementType.AUTO,
-            description = "Played 15+ total completed nights"
-        ),
-        AchievementDef(
-            id = "mvl_iron_will",
-            title = "IRON WILL",
-            category = AchievementCategory.MARVEL,
-            type = AchievementType.AUTO,
-            description = "Played 100+ total league rounds"
-        ),
-        AchievementDef(
-            id = "mvl_i_love_you_3000",
-            title = "I LOVE YOU 3000",
-            category = AchievementCategory.MARVEL,
-            type = AchievementType.MANUAL,
-            description = "All-time legendary clutch or wholesome night win"
-        ),
-        AchievementDef(
-            id = "mvl_time_heist",
-            title = "TIME HEIST",
-            category = AchievementCategory.MARVEL,
-            type = AchievementType.MANUAL,
-            description = "Stole a game you had zero business winning"
-        ),
+        // ---- MARVEL (11: 10 AUTO + 1 MANUAL) ----
+        AchievementDef("mvl_endgame", "ENDGAME", AchievementCategory.MARVEL, AchievementType.AUTO, "Won Grand Final after coming through Eliminator/Q2"),
+        AchievementDef("mvl_infinity_snap", "INFINITY SNAP", AchievementCategory.MARVEL, AchievementType.AUTO, "Attributed 5+ career BREAK & RUN tags"),
+        AchievementDef("mvl_avengers", "AVENGERS", AchievementCategory.MARVEL, AchievementType.AUTO, "Won 10+ total 2v2 league matches"),
+        AchievementDef("mvl_vibranium", "VIBRANIUM", AchievementCategory.MARVEL, AchievementType.AUTO, "Attributed 2+ career CLEAN SHEET tags"),
+        AchievementDef("mvl_web_slinger", "WEB-SLINGER", AchievementCategory.MARVEL, AchievementType.AUTO, "Attributed 3+ career COMBO tags"),
+        AchievementDef("mvl_thunder_god", "THUNDER GOD", AchievementCategory.MARVEL, AchievementType.AUTO, "Won 2+ completed nights back-to-back"),
+        AchievementDef("mvl_multiverse", "MULTIVERSE", AchievementCategory.MARVEL, AchievementType.AUTO, "Played 15+ total completed nights"),
+        AchievementDef("mvl_iron_will", "IRON WILL", AchievementCategory.MARVEL, AchievementType.AUTO, "Played 100+ total league rounds"),
+        AchievementDef("mvl_one_above_all", "ONE ABOVE ALL", AchievementCategory.MARVEL, AchievementType.AUTO, "125+ all-time career wins"),
+        AchievementDef("mvl_vibranium_wall", "VIBRANIUM WALL", AchievementCategory.MARVEL, AchievementType.AUTO, "Attributed 5+ career CLEAN SHEET tags"),
+        AchievementDef("mvl_i_love_you_3000", "I LOVE YOU 3000", AchievementCategory.MARVEL, AchievementType.MANUAL, "All-time legendary clutch or wholesome night win"),
 
-        // ---- DC (10: 8 AUTO + 2 MANUAL) ----
-        AchievementDef(
-            id = "dc_dark_knight",
-            title = "DARK KNIGHT",
-            category = AchievementCategory.DC,
-            type = AchievementType.AUTO,
-            description = "Won a night without finishing #1 in league standings"
-        ),
-        AchievementDef(
-            id = "dc_man_of_steel",
-            title = "MAN OF STEEL",
-            category = AchievementCategory.DC,
-            type = AchievementType.AUTO,
-            description = "Undefeated in league stage (min. 4 rounds)"
-        ),
-        AchievementDef(
-            id = "dc_speed_force",
-            title = "SPEED FORCE",
-            category = AchievementCategory.DC,
-            type = AchievementType.AUTO,
-            description = "Won opening round (RD 01) in 3+ different nights"
-        ),
-        AchievementDef(
-            id = "dc_justice_league",
-            title = "JUSTICE LEAGUE",
-            category = AchievementCategory.DC,
-            type = AchievementType.AUTO,
-            description = "Won with 6+ different 2v2 partners"
-        ),
-        AchievementDef(
-            id = "dc_kryptonite",
-            title = "KRYPTONITE",
-            category = AchievementCategory.DC,
-            type = AchievementType.AUTO,
-            description = "Beat your career Nemesis in a match"
-        ),
-        AchievementDef(
-            id = "dc_batgadget",
-            title = "BATGADGET",
-            category = AchievementCategory.DC,
-            type = AchievementType.AUTO,
-            description = "Attributed 3+ distinct quick tag types in career"
-        ),
-        AchievementDef(
-            id = "dc_trinity",
-            title = "TRINITY",
-            category = AchievementCategory.DC,
-            type = AchievementType.AUTO,
-            description = "Earned Gold, Silver, AND Bronze at least once"
-        ),
-        AchievementDef(
-            id = "dc_gotham_king",
-            title = "GOTHAM KING",
-            category = AchievementCategory.DC,
-            type = AchievementType.AUTO,
-            description = "Hold #1 on All-Time Leaderboard with 3+ trophies"
-        ),
-        AchievementDef(
-            id = "dc_martha_moment",
-            title = "MARTHA MOMENT",
-            category = AchievementCategory.DC,
-            type = AchievementType.MANUAL,
-            description = "Weird truce or double-foul moment that saved the rack"
-        ),
-        AchievementDef(
-            id = "dc_joker_chaos",
-            title = "JOKER CHAOS",
-            category = AchievementCategory.DC,
-            type = AchievementType.MANUAL,
-            description = "Total table chaos where a wild fluke pot won it"
-        )
-    )
+        // ---- DC (11: 10 AUTO + 1 MANUAL) ----
+        AchievementDef("dc_dark_knight", "DARK KNIGHT", AchievementCategory.DC, AchievementType.AUTO, "Won a night without finishing #1 in league standings"),
+        AchievementDef("dc_man_of_steel", "MAN OF STEEL", AchievementCategory.DC, AchievementType.AUTO, "Undefeated in league stage (min. 4 rounds)"),
+        AchievementDef("dc_speed_force", "SPEED FORCE", AchievementCategory.DC, AchievementType.AUTO, "Won opening round (RD 01) in 3+ different nights"),
+        AchievementDef("dc_justice_league", "JUSTICE LEAGUE", AchievementCategory.DC, AchievementType.AUTO, "Won with 6+ different 2v2 partners"),
+        AchievementDef("dc_kryptonite", "KRYPTONITE", AchievementCategory.DC, AchievementType.AUTO, "Beat your career Nemesis in a match"),
+        AchievementDef("dc_batgadget", "BATGADGET", AchievementCategory.DC, AchievementType.AUTO, "Attributed 3+ distinct quick tag types in career"),
+        AchievementDef("dc_trinity", "TRINITY", AchievementCategory.DC, AchievementType.AUTO, "Earned Gold, Silver, AND Bronze at least once"),
+        AchievementDef("dc_gotham_king", "GOTHAM KING", AchievementCategory.DC, AchievementType.AUTO, "Hold #1 on All-Time Leaderboard with 3+ trophies"),
+        AchievementDef("dc_white_lantern", "WHITE LANTERN", AchievementCategory.DC, AchievementType.AUTO, "Won with 8+ different 2v2 partners"),
+        AchievementDef("dc_bat_family", "BAT FAMILY", AchievementCategory.DC, AchievementType.AUTO, "Won 20+ rounds with the same duo partner"),
+        AchievementDef("dc_joker_chaos", "JOKER CHAOS", AchievementCategory.DC, AchievementType.MANUAL, "Total table chaos where a wild fluke pot won it"),
+
+        // ---- BEN 10 (14: ALL AUTO) ----
+        AchievementDef("ben_omnitrix", "OMNITRIX UNLOCK", AchievementCategory.BEN_10, AchievementType.AUTO, "Won your first Grand Final championship night"),
+        AchievementDef("ben_heatblast", "HEATBLAST", AchievementCategory.BEN_10, AchievementType.AUTO, "5+ consecutive wins in a night"),
+        AchievementDef("ben_xlr8", "XLR8", AchievementCategory.BEN_10, AchievementType.AUTO, "Won Rounds 1, 2 & 3 in one night"),
+        AchievementDef("ben_four_arms", "FOUR ARMS", AchievementCategory.BEN_10, AchievementType.AUTO, "4+ total wins in a single night"),
+        AchievementDef("ben_diamondhead", "DIAMONDHEAD", AchievementCategory.BEN_10, AchievementType.AUTO, "Undefeated league stage (min. 3 games)"),
+        AchievementDef("ben_alien_x", "ALIEN X", AchievementCategory.BEN_10, AchievementType.AUTO, "100+ career wins OR 75%+ win rate over 30+ rounds"),
+        AchievementDef("ben_way_big", "WAY BIG", AchievementCategory.BEN_10, AchievementType.AUTO, "Won Grand Final as the #1 league seed"),
+        AchievementDef("ben_ghostfreak", "GHOSTFREAK", AchievementCategory.BEN_10, AchievementType.AUTO, "Won a night after entering playoffs via Eliminator"),
+        AchievementDef("ben_swampfire", "SWAMPFIRE", AchievementCategory.BEN_10, AchievementType.AUTO, "Won 2+ matches immediately after a loss"),
+        AchievementDef("ben_humungousaur", "HUMUNGOUSAUR", AchievementCategory.BEN_10, AchievementType.AUTO, "60+ all-time career wins"),
+        AchievementDef("ben_feedback", "FEEDBACK", AchievementCategory.BEN_10, AchievementType.AUTO, "Attributed 5+ distinct quick tag types in career"),
+        AchievementDef("ben_cannonbolt", "CANNONBOLT", AchievementCategory.BEN_10, AchievementType.AUTO, "Played in 25+ completed nights"),
+        AchievementDef("ben_clockwork", "CLOCKWORK", AchievementCategory.BEN_10, AchievementType.AUTO, "Played 150+ total league rounds"),
+        AchievementDef("ben_atomix", "ATOMIX", AchievementCategory.BEN_10, AchievementType.AUTO, "Earned 10+ career Gold trophies"),
+
+        // ---- POWER RANGERS (12: ALL AUTO) ----
+        AchievementDef("pr_morphin_time", "MORPHIN TIME", AchievementCategory.POWER_RANGERS, AchievementType.AUTO, "Played in 5+ completed nights"),
+        AchievementDef("pr_megazord", "MEGAZORD", AchievementCategory.POWER_RANGERS, AchievementType.AUTO, "Won 15+ rounds with the same duo partner"),
+        AchievementDef("pr_red_ranger", "RED RANGER", AchievementCategory.POWER_RANGERS, AchievementType.AUTO, "Hold #1 on the All-Time Leaderboard"),
+        AchievementDef("pr_green_ranger", "GREEN RANGER", AchievementCategory.POWER_RANGERS, AchievementType.AUTO, "Beat the #1 league seed in playoffs"),
+        AchievementDef("pr_white_ranger", "WHITE RANGER", AchievementCategory.POWER_RANGERS, AchievementType.AUTO, "Won 3+ Grand Final trophies"),
+        AchievementDef("pr_zordons_chosen", "ZORDON'S CHOSEN", AchievementCategory.POWER_RANGERS, AchievementType.AUTO, "Attributed 3+ different shot tags (BANK/COMBO/BREAK & RUN)"),
+        AchievementDef("pr_blue_ranger", "BLUE RANGER", AchievementCategory.POWER_RANGERS, AchievementType.AUTO, "70%+ career win rate over 20+ rounds"),
+        AchievementDef("pr_pink_ranger", "PINK RANGER", AchievementCategory.POWER_RANGERS, AchievementType.AUTO, "Earned 3+ career Silver trophies"),
+        AchievementDef("pr_yellow_ranger", "YELLOW RANGER", AchievementCategory.POWER_RANGERS, AchievementType.AUTO, "Won with 7+ different 2v2 partners"),
+        AchievementDef("pr_black_ranger", "BLACK RANGER", AchievementCategory.POWER_RANGERS, AchievementType.AUTO, "Earned 3+ career Bronze trophies"),
+        AchievementDef("pr_alpha_5", "ALPHA 5", AchievementCategory.POWER_RANGERS, AchievementType.AUTO, "Played in 30+ completed nights"),
+        AchievementDef("pr_dino_thunder", "DINO THUNDER", AchievementCategory.POWER_RANGERS, AchievementType.AUTO, "Won 10+ career playoff matches")
+    ).map { it.copy(tier = tierOf(it.id)) }
 
     val DEF_BY_ID: Map<String, AchievementDef> = ALL_ACHIEVEMENTS.associateBy { it.id }
 
     /**
-     * Deterministically computes all 124 AUTO + 46 MANUAL unlocks from History, Active Tournament,
+     * Deterministically computes all 180 AUTO + 20 MANUAL unlocks from History, Active Tournament,
      * Tiebreakers, Playoffs, attributed `tagTargets`, and saved `manualAchievements`.
      * Zero extra persisted counters, zero drift on delete/rollback.
      */
@@ -1239,7 +316,7 @@ object AchievementsEngine {
         manualAchievements: List<ManualAchievementAward>
     ): Map<String, List<AchievementUnlock>> {
         val displayNames = mutableMapOf<String, String>()
-        val unlockedMap = mutableMapOf<String, MutableMap<String, Int>>() // achievementId -> (playerKey -> count)
+        val unlockedMap = mutableMapOf<String, MutableMap<String, Int>>()
 
         fun registerName(raw: String): String {
             val clean = raw.trim()
@@ -1264,20 +341,25 @@ object AchievementsEngine {
         val breakWinsTotal = mutableMapOf<String, Int>()
         val tagCounts = mutableMapOf<String, MutableMap<String, Int>>()
         val bestWinStreak = mutableMapOf<String, Int>()
-        val partnerWinsMap = mutableMapOf<String, MutableMap<String, Int>>() // player -> (partner -> wins)
-        val oppRecordMap = mutableMapOf<String, MutableMap<String, Pair<Int, Int>>>() // player -> (opp -> W,L)
+        val partnerWinsMap = mutableMapOf<String, MutableMap<String, Int>>()
+        val oppRecordMap = mutableMapOf<String, MutableMap<String, Pair<Int, Int>>>()
         val playoffWinsTotal = mutableMapOf<String, Int>()
         val playoffTopSeedBeats = mutableMapOf<String, Int>()
         val tiebreakerPlays = mutableMapOf<String, Int>()
         val tiebreakerWins = mutableMapOf<String, Int>()
         val playoffConsecWins = mutableMapOf<String, Int>()
         val afterIdleWins = mutableMapOf<String, Int>()
+        val bounceBackWins = mutableMapOf<String, Int>()
         val lastPlaceCount = mutableMapOf<String, Int>()
         val bottomTwoCount = mutableMapOf<String, Int>()
         val cleanNights = mutableMapOf<String, Int>()
         val hotNights60 = mutableMapOf<String, Int>()
+        val undefeatedNights = mutableMapOf<String, Int>()
+        val topSeedNights = mutableMapOf<String, Int>()
         val bestDuoWinsByPartner = mutableMapOf<String, MutableMap<String, Int>>()
         val bestNightWins = mutableMapOf<String, Int>()
+        val maxConsecTitles = mutableMapOf<String, Int>()
+        val curConsecTitles = mutableMapOf<String, Int>()
 
         fun addTag(key: String, tag: String) {
             if (key.isEmpty()) return
@@ -1303,12 +385,14 @@ object AchievementsEngine {
             val curWinStreak = mutableMapOf<String, Int>()
             val curLossStreak = mutableMapOf<String, Int>()
             val wasIdleLast = mutableMapOf<String, Boolean>()
+            val lostLastMatch = mutableMapOf<String, Boolean>()
             val hadLossPreviously = mutableMapOf<String, Boolean>()
             val partnersWonWith = mutableMapOf<String, MutableSet<String>>()
             val partnerWinsTonight = mutableMapOf<String, MutableMap<String, Int>>()
             val breakWinsTonight = mutableMapOf<String, Int>()
             val rd1WinKeys = mutableSetOf<String>()
             val rd2WinKeys = mutableSetOf<String>()
+            val rd3WinKeys = mutableSetOf<String>()
             val negTaggedTonight = mutableSetOf<String>()
             val playedTonight = mutableMapOf<String, Int>()
 
@@ -1348,6 +432,9 @@ object AchievementsEngine {
 
                     if (won) {
                         if (hadLossPreviously[k] == true) unlock("tr_resurrect", k)
+                        if (lostLastMatch[k] == true) {
+                            bounceBackWins[k] = (bounceBackWins[k] ?: 0) + 1
+                        }
                         if (wasIdleLast[k] == true) {
                             afterIdleWins[k] = (afterIdleWins[k] ?: 0) + 1
                         }
@@ -1357,6 +444,7 @@ object AchievementsEngine {
                             unlock("mlbb_first_blood", k)
                         }
                         if (r.roundNumber == 2) rd2WinKeys += k
+                        if (r.roundNumber == 3) rd3WinKeys += k
                         if (r.breakerId == pid) {
                             breakWinsTonight[k] = (breakWinsTonight[k] ?: 0) + 1
                             breakWinsTotal[k] = (breakWinsTotal[k] ?: 0) + 1
@@ -1378,9 +466,11 @@ object AchievementsEngine {
                         val ws = (curWinStreak[k] ?: 0) + 1
                         curWinStreak[k] = ws
                         curLossStreak[k] = 0
+                        lostLastMatch[k] = false
                         if (ws > (bestWinStreak[k] ?: 0)) bestWinStreak[k] = ws
                     } else {
                         hadLossPreviously[k] = true
+                        lostLastMatch[k] = true
                         winnerKeys.forEach { wk -> recordOpponent(k, wk, pWon = false) }
                         curWinStreak[k] = 0
                         val ls = (curLossStreak[k] ?: 0) + 1
@@ -1405,6 +495,9 @@ object AchievementsEngine {
                 rd1WinKeys.intersect(rd2WinKeys).forEach { k ->
                     unlock("mm_airstrike", k)
                     unlock("tr_speed_boost", k)
+                }
+                rd1WinKeys.intersect(rd2WinKeys).intersect(rd3WinKeys).forEach { k ->
+                    unlock("ben_xlr8", k)
                 }
                 breakWinsTonight.forEach { (k, bw) ->
                     if (bw >= 3) unlock("sus_hard_carry", k)
@@ -1451,7 +544,9 @@ object AchievementsEngine {
             val topSeedId = effectiveStandings.firstOrNull()?.playerId
             topSeedId?.let { id ->
                 nameById[id]?.let { nm ->
-                    unlock("f1_pole_position", registerName(nm))
+                    val tk = registerName(nm)
+                    unlock("f1_pole_position", tk)
+                    topSeedNights[tk] = (topSeedNights[tk] ?: 0) + 1
                 }
             }
 
@@ -1462,7 +557,11 @@ object AchievementsEngine {
                 totalLeagueWins[k] = (totalLeagueWins[k] ?: 0) + row.wins
                 nightWins[k] = (nightWins[k] ?: 0) + row.wins
                 if (row.losses >= 3) unlock("tr_demon_monkey", k)
-                if (row.played >= 3 && row.losses == 0) unlock("fb_invincible", k)
+                if (row.played >= 3 && row.losses == 0) {
+                    unlock("fb_invincible", k)
+                    unlock("ben_diamondhead", k)
+                    undefeatedNights[k] = (undefeatedNights[k] ?: 0) + 1
+                }
                 if (row.played >= 4 && row.losses == 0) unlock("dc_man_of_steel", k)
                 if (row.played >= 4 && row.losses <= 1) unlock("tr_shield_run", k)
                 if (row.played >= 4 && row.wins == row.losses) unlock("cr_tower_trade", k)
@@ -1542,6 +641,7 @@ object AchievementsEngine {
 
                     if (lId == topSeedId) {
                         unlock("ss_super_sneakers", wKey)
+                        unlock("pr_green_ranger", wKey)
                         playoffTopSeedBeats[wKey] = (playoffTopSeedBeats[wKey] ?: 0) + 1
                     }
                     if (lId == topSeedId || (prevChampKey != null && lKey == prevChampKey)) {
@@ -1564,9 +664,12 @@ object AchievementsEngine {
                         nightChampKey = ck
                         unlock("crk_death_overs", ck)
                         unlock("ludo_home_run", ck)
+                        unlock("ben_omnitrix", ck)
                         if (ck in debutKeys) unlock("tr_idol_thief", ck)
                         if (prevNightWinnerKey != null && prevNightWinnerKey == ck) unlock("mvl_thunder_god", ck)
                         if (id != topSeedId) unlock("dc_dark_knight", ck)
+                        if (id == topSeedId) unlock("ben_way_big", ck)
+                        if (id == elimWinner) unlock("ben_ghostfreak", ck)
                         if (id == elimWinner || id == q2Winner) unlock("mvl_endgame", ck)
                     }
                 }
@@ -1578,6 +681,16 @@ object AchievementsEngine {
                     nameById[champId]?.let { unlock("cr_reverse_sweep", registerName(it)) }
                 }
                 if (nightChampKey != null) {
+                    snap.players.forEach { p ->
+                        val k = registerName(p.name)
+                        if (k == nightChampKey) {
+                            val c = (curConsecTitles[k] ?: 0) + 1
+                            curConsecTitles[k] = c
+                            if (c > (maxConsecTitles[k] ?: 0)) maxConsecTitles[k] = c
+                        } else {
+                            curConsecTitles[k] = 0
+                        }
+                    }
                     prevChampKey = nightChampKey
                     prevNightWinnerKey = nightChampKey
                 }
@@ -1585,12 +698,17 @@ object AchievementsEngine {
 
             nightWins.forEach { (k, nw) ->
                 if (nw > (bestNightWins[k] ?: 0)) bestNightWins[k] = nw
-                if (nw >= 4) unlock("mm_rambo", k)
+                if (nw >= 4) {
+                    unlock("mm_rambo", k)
+                    unlock("ben_four_arms", k)
+                }
                 if (nw >= 5) {
                     unlock("mm_nuke", k)
                     unlock("ss_high_score", k)
                 }
                 if (nw >= 6) unlock("ludo_six_on_six", k)
+                if (nw >= 7) unlock("mm_juggernaut", k)
+                if (nw >= 8) unlock("ss_top_run", k)
             }
 
             val placements = TournamentEngine.extractFinalPlacements(snap)
@@ -1615,7 +733,6 @@ object AchievementsEngine {
             processRounds(activeTournament.players, activeTournament.rounds, prevChampKey = prevChampKey)
         }
 
-        // Determine #1 All-Time Leaderboard leader for GOTHAM KING
         val allTimeLeaderKey = displayNames.keys.maxWithOrNull(
             compareBy<String> { awardsByPlayer[it]?.goldCount ?: 0 }
                 .thenBy { awardsByPlayer[it]?.silverCount ?: 0 }
@@ -1644,21 +761,25 @@ object AchievementsEngine {
             val distinctPartnersWon = partnerWinsMap[key]?.size ?: 0
             val maxPartnerWins = partnerWinsMap[key]?.values?.maxOrNull() ?: 0
             val maxBestDuoCrowns = bestDuoWinsByPartner[key]?.values?.maxOrNull() ?: 0
-            val nemesisKey = oppRecordMap[key]
+            val playoffWins = playoffWinsTotal[key] ?: 0
+            val nemesisEntry = oppRecordMap[key]
                 ?.filter { (_, wl) -> wl.second > 0 && wl.first < wl.second }
                 ?.minByOrNull { (_, wl) -> wl.first.toDouble() / (wl.first + wl.second) }
-                ?.key
-            val beatNemesis = nemesisKey != null && (oppRecordMap[key]?.get(nemesisKey)?.first ?: 0) >= 1
+            val nemesisBeats = nemesisEntry?.value?.first ?: 0
+            val winRatePct = if (played > 0) (leagueWins * 100.0) / played else 0.0
 
             // Cricket
             if (wins >= 10) unlock("crk_centurion", key)
             if (wins >= 25) unlock("crk_half_century", key)
             if (wins >= 75) unlock("crk_double_century", key)
+            if (wins >= 100) unlock("crk_triple_century", key)
             if (shotVariety >= 2) unlock("crk_mr_360", key)
             if ((rd1Wins[key] ?: 0) >= 2) unlock("crk_powerplay", key)
             if (awards.silverCount >= 2) unlock("crk_purple_cap", key)
             if (nights >= 5) unlock("crk_series_mvp", key)
             if (breakRuns >= 3) unlock("crk_hat_trick_ball", key)
+            if (distinctTagTypes >= 5) unlock("crk_all_rounder", key)
+            if (nights >= 20) unlock("crk_icc_legend", key)
 
             // F1
             if (breakRuns >= 1) unlock("f1_fastest_lap", key, breakRuns)
@@ -1668,6 +789,9 @@ object AchievementsEngine {
             if ((rd1Wins[key] ?: 0) >= 3) unlock("f1_sprint_king", key)
             if ((playoffTopSeedBeats[key] ?: 0) >= 2) unlock("f1_drs_overtake", key)
             if (awards.goldCount >= 5) unlock("f1_world_champ", key)
+            if (awards.goldCount >= 7) unlock("f1_seven_time", key)
+            if (streak >= 10) unlock("f1_apex_predator", key)
+            if ((topSeedNights[key] ?: 0) >= 5) unlock("f1_pole_king", key)
 
             // Football
             if (streak >= 3) unlock("fb_hat_trick", key)
@@ -1679,6 +803,9 @@ object AchievementsEngine {
             if ((lastPlaceCount[key] ?: 0) >= 2) unlock("fb_wooden_spoon", key)
             if ((afterIdleWins[key] ?: 0) >= 5) unlock("fb_super_sub", key)
             if (played >= 50) unlock("fb_century_caps", key)
+            if (wins >= 150) unlock("fb_goat", key)
+            if ((undefeatedNights[key] ?: 0) >= 2) unlock("fb_immortal", key)
+            if ((maxConsecTitles[key] ?: 0) >= 3) unlock("fb_dynasty", key)
 
             // Clash Royale
             if (podiumTotal >= 3 || cleanSheets >= 3) unlock("cr_three_crown", key)
@@ -1688,7 +815,10 @@ object AchievementsEngine {
             if (nights >= 3) unlock("cr_arena_vet", key)
             if (streak >= 2) unlock("cr_win_streak", key)
             if (streak >= 6) unlock("cr_mega_streak", key)
+            if (streak >= 12) unlock("cr_win_machine", key)
             if (awards.goldCount >= 4 || wins >= 75) unlock("cr_royal_champion", key)
+            if (wins >= 50 && awards.goldCount >= 3) unlock("cr_ultimate_champ", key)
+            if (podiumTotal >= 8) unlock("cr_grand_master", key)
             if (played >= 15) unlock("cr_clan_war", key)
 
             // MLBB
@@ -1697,8 +827,10 @@ object AchievementsEngine {
             if (streak >= 7) unlock("mlbb_godlike", key)
             if (played >= 10) unlock("mlbb_team_player", key)
             if (played >= 30) unlock("mlbb_mythic", key)
+            if (played >= 200) unlock("mlbb_mythical_glory", key)
             if (awards.goldCount >= 2 || wins >= 30) unlock("mlbb_legend", key)
             if ((hotNights60[key] ?: 0) >= 3) unlock("mlbb_wicked_sick", key)
+            if ((hotNights60[key] ?: 0) >= 5) unlock("mlbb_supreme", key)
             if (distinctPartnersWon >= 4) unlock("mlbb_assist_king", key)
 
             // Minecraft
@@ -1714,6 +846,8 @@ object AchievementsEngine {
             if (played >= 75) unlock("mc_obsidian", key)
             if (distinctPartnersWon >= 5) unlock("mc_emerald", key)
             if (awards.goldCount >= 4) unlock("mc_ender_dragon", key)
+            if (nights >= 50) unlock("mc_bedrock_god", key)
+            if (awards.bronzeCount >= 5) unlock("mc_beacon", key)
 
             // Mini Militia
             if (breakRuns >= 1) unlock("mm_airstrike", key)
@@ -1721,7 +855,8 @@ object AchievementsEngine {
             if (streak >= 3) unlock("mm_kill_streak", key)
             if (streak >= 8) unlock("mm_god_tier", key)
             if (nights >= 2 && played > 0 && leagueWins * 2 >= played) unlock("mm_deathmatch_pro", key)
-            if ((playoffWinsTotal[key] ?: 0) >= 5) unlock("mm_headhunter", key)
+            if (playoffWins >= 5) unlock("mm_headhunter", key)
+            if (playoffWins >= 15) unlock("mm_commander", key)
             if (nights >= 12) unlock("mm_veteran_pilot", key)
 
             // Among Us
@@ -1729,40 +864,74 @@ object AchievementsEngine {
             if (leagueWins >= 8) unlock("sus_task_master", key)
             if ((bottomTwoCount[key] ?: 0) >= 2) unlock("sus_sabotage", key)
             if ((cleanNights[key] ?: 0) >= 3) unlock("sus_medbay_scan", key)
+            if ((cleanNights[key] ?: 0) >= 10) unlock("sus_veteran_crew", key)
             if ((tiebreakerWins[key] ?: 0) >= 2) unlock("sus_shapeshifter", key)
             if (awards.silverCount >= 2) unlock("sus_engineer", key)
             if ((tiebreakerPlays[key] ?: 0) >= 2) unlock("sus_eject_vote", key)
+            if (nemesisBeats >= 3) unlock("sus_detective", key)
 
             // Temple Run
             if (wins >= 50) unlock("tr_mega_coin", key)
             if (nights >= 10) unlock("tr_ancient_relic", key)
+            if (nights >= 40) unlock("tr_eternal_runner", key)
+            if (awards.goldCount >= 5 && awards.silverCount >= 3) unlock("tr_legend_idol", key)
 
             // Subway Surfers
             if (streak >= 4) unlock("ss_jetpack", key)
             if (maxPartnerWins >= 10) unlock("ss_coin_magnet", key)
             if (distinctPartnersWon >= 5) unlock("ss_mystery_box", key)
-            if (played >= 15 && leagueWins * 10 >= played * 7) unlock("ss_score_multiplier", key)
+            if (played >= 15 && winRatePct >= 70.0) unlock("ss_score_multiplier", key)
+            if (played >= 20 && winRatePct >= 80.0) unlock("ss_mega_multiplier", key)
             if (played >= 20) unlock("ss_world_tour", key)
 
             // Ludo King
             if (streak >= 3) unlock("ludo_triple_six", key)
+            if (streak >= 6) unlock("ludo_unstoppable_roll", key)
             if (maxBestDuoCrowns >= 2) unlock("ludo_double_trouble", key)
             if (awards.goldCount >= 3) unlock("ludo_king", key)
+            if (awards.goldCount >= 6) unlock("ludo_emperor", key)
 
             // Marvel
             if (breakRuns >= 5) unlock("mvl_infinity_snap", key)
             if (leagueWins >= 10) unlock("mvl_avengers", key)
             if (cleanSheets >= 2) unlock("mvl_vibranium", key)
+            if (cleanSheets >= 5) unlock("mvl_vibranium_wall", key)
             if (combos >= 3) unlock("mvl_web_slinger", key)
             if (nights >= 15) unlock("mvl_multiverse", key)
             if (played >= 100) unlock("mvl_iron_will", key)
+            if (wins >= 125) unlock("mvl_one_above_all", key)
 
             // DC
             if ((rd1Wins[key] ?: 0) >= 3) unlock("dc_speed_force", key)
             if (distinctPartnersWon >= 6) unlock("dc_justice_league", key)
-            if (beatNemesis) unlock("dc_kryptonite", key)
+            if (distinctPartnersWon >= 8) unlock("dc_white_lantern", key)
+            if (maxPartnerWins >= 20) unlock("dc_bat_family", key)
+            if (nemesisBeats >= 1) unlock("dc_kryptonite", key)
             if (distinctTagTypes >= 3) unlock("dc_batgadget", key)
             if (key == allTimeLeaderKey && awards.goldCount >= 3) unlock("dc_gotham_king", key)
+
+            // Ben 10
+            if (streak >= 5) unlock("ben_heatblast", key)
+            if (wins >= 100 || (played >= 30 && winRatePct >= 75.0)) unlock("ben_alien_x", key)
+            if ((bounceBackWins[key] ?: 0) >= 2) unlock("ben_swampfire", key)
+            if (wins >= 60) unlock("ben_humungousaur", key)
+            if (distinctTagTypes >= 5) unlock("ben_feedback", key)
+            if (nights >= 25) unlock("ben_cannonbolt", key)
+            if (played >= 150) unlock("ben_clockwork", key)
+            if (awards.goldCount >= 10) unlock("ben_atomix", key)
+
+            // Power Rangers
+            if (nights >= 5) unlock("pr_morphin_time", key)
+            if (maxPartnerWins >= 15) unlock("pr_megazord", key)
+            if (key == allTimeLeaderKey) unlock("pr_red_ranger", key)
+            if (awards.goldCount >= 3) unlock("pr_white_ranger", key)
+            if (shotVariety >= 3) unlock("pr_zordons_chosen", key)
+            if (played >= 20 && winRatePct >= 70.0) unlock("pr_blue_ranger", key)
+            if (awards.silverCount >= 3) unlock("pr_pink_ranger", key)
+            if (distinctPartnersWon >= 7) unlock("pr_yellow_ranger", key)
+            if (awards.bronzeCount >= 3) unlock("pr_black_ranger", key)
+            if (nights >= 30) unlock("pr_alpha_5", key)
+            if (playoffWins >= 10) unlock("pr_dino_thunder", key)
         }
 
         val manualGroups = manualAchievements.groupBy { it.achievementId }
@@ -1819,6 +988,21 @@ object AchievementsEngine {
             autoCount = autoCount,
             manualCount = manualCount,
             unlockedTitles = titles
+        )
+    }
+
+    fun unlockedDetailsForPlayer(
+        playerName: String,
+        unlocksByAchievement: Map<String, List<AchievementUnlock>>
+    ): List<Pair<AchievementDef, AchievementUnlock>> {
+        val key = playerName.trim().lowercase(Locale.getDefault())
+        return ALL_ACHIEVEMENTS.mapNotNull { def ->
+            val unlock = unlocksByAchievement[def.id]?.firstOrNull { it.playerKey == key }
+            unlock?.let { def to it }
+        }.sortedWith(
+            compareByDescending<Pair<AchievementDef, AchievementUnlock>> { it.first.tier.sortRank }
+                .thenBy { if (it.first.type == AchievementType.AUTO) 0 else 1 }
+                .thenBy { it.first.title }
         )
     }
 }

@@ -24,8 +24,12 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.unit.sp
+import com.suhag.poolleague.ui.theme.BarlowCondensedFontFamily
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.Close
@@ -56,12 +60,15 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import com.suhag.poolleague.data.AchievementCategory
 import com.suhag.poolleague.data.AchievementDef
+import com.suhag.poolleague.data.AchievementTier
 import com.suhag.poolleague.data.AchievementType
 import com.suhag.poolleague.data.AchievementUnlock
 import com.suhag.poolleague.data.AchievementsEngine
+import com.suhag.poolleague.ui.components.BadgeEmblem
 import com.suhag.poolleague.ui.components.FeltCard
 import com.suhag.poolleague.ui.components.StatusBadge
 import com.suhag.poolleague.ui.components.SubtleDivider
+import com.suhag.poolleague.ui.components.tierBadgeColor
 import com.suhag.poolleague.ui.theme.PoolTheme
 import com.suhag.poolleague.ui.theme.tabular
 
@@ -78,13 +85,26 @@ fun AchievementsScreen(
 
     var selectedCategory by remember { mutableStateOf(AchievementCategory.ALL) }
     var selectedTypeFilter by remember { mutableStateOf<AchievementType?>(null) } // null = ALL
+    var selectedTierFilter by remember { mutableStateOf<AchievementTier?>(null) } // null = ALL
+    var sortHardestFirst by remember { mutableStateOf(true) }
     var awardTarget by remember { mutableStateOf<AchievementDef?>(null) }
 
-    val filtered = remember(selectedCategory, selectedTypeFilter) {
-        AchievementsEngine.ALL_ACHIEVEMENTS.filter { def ->
+    val filtered = remember(selectedCategory, selectedTypeFilter, selectedTierFilter, sortHardestFirst) {
+        val list = AchievementsEngine.ALL_ACHIEVEMENTS.filter { def ->
             val catOk = selectedCategory == AchievementCategory.ALL || def.category == selectedCategory
             val typeOk = selectedTypeFilter == null || def.type == selectedTypeFilter
-            catOk && typeOk
+            val tierOk = selectedTierFilter == null || def.tier == selectedTierFilter
+            catOk && typeOk && tierOk
+        }
+        if (sortHardestFirst) {
+            list.sortedWith(
+                compareByDescending<AchievementDef> { it.tier.sortRank }
+                    .thenBy { if (it.type == AchievementType.AUTO) 0 else 1 }
+                    .thenBy { it.category.name }
+                    .thenBy { it.title }
+            )
+        } else {
+            list
         }
     }
 
@@ -114,22 +134,41 @@ fun AchievementsScreen(
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 32.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        // Progress KPI card
+        // Progress KPI card — BADGE VAULT
         item(key = "header") {
-            FeltCard(borderColor = c.cardBorderStrong) {
+            val pct = if (totalCount > 0) (unlockedCount * 100) / totalCount else 0
+            FeltCard(borderColor = c.goldBorder.copy(alpha = 0.65f)) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
-                        Text("BADGE VAULT", style = MaterialTheme.typography.labelSmall, color = c.gold)
-                        Spacer(Modifier.height(4.dp))
                         Text(
-                            text = "$unlockedCount / $totalCount UNLOCKED",
-                            style = MaterialTheme.typography.headlineSmall.tabular(),
-                            color = c.textPrimary
+                            text = "BADGE VAULT",
+                            style = MaterialTheme.typography.titleLarge.copy(
+                                fontFamily = BarlowCondensedFontFamily,
+                                letterSpacing = 1.2.sp
+                            ),
+                            color = c.gold
                         )
+                        Spacer(Modifier.height(2.dp))
+                        Row(
+                            verticalAlignment = Alignment.Bottom,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Text(
+                                text = "$unlockedCount / $totalCount UNLOCKED",
+                                style = MaterialTheme.typography.headlineSmall.tabular().copy(fontSize = 18.sp),
+                                color = c.textPrimary
+                            )
+                            Text(
+                                text = "$pct%",
+                                style = MaterialTheme.typography.labelLarge.tabular(),
+                                color = c.gold,
+                                modifier = Modifier.padding(bottom = 2.dp)
+                            )
+                        }
                         Spacer(Modifier.height(4.dp))
                         Text(
                             text = "$totalBadgesAwarded total player badge(s) across ${playerBadgeCounts.size} player(s)",
@@ -139,10 +178,14 @@ fun AchievementsScreen(
                     }
                     Box(
                         modifier = Modifier
-                            .size(44.dp)
-                            .clip(RoundedCornerShape(8.dp))
-                            .background(c.goldSoft)
-                            .border(1.dp, c.goldBorder.copy(alpha = 0.5f), RoundedCornerShape(8.dp)),
+                            .size(46.dp)
+                            .clip(CircleShape)
+                            .background(
+                                Brush.radialGradient(
+                                    listOf(c.gold.copy(alpha = 0.28f), c.goldSoft)
+                                )
+                            )
+                            .border(1.5.dp, c.gold, CircleShape),
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(
@@ -157,8 +200,8 @@ fun AchievementsScreen(
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(4.dp)
-                        .clip(RoundedCornerShape(2.dp))
+                        .height(5.dp)
+                        .clip(RoundedCornerShape(3.dp))
                         .background(c.inputBg)
                 ) {
                     val frac = if (totalCount > 0) unlockedCount.toFloat() / totalCount.toFloat() else 0f
@@ -166,23 +209,25 @@ fun AchievementsScreen(
                         modifier = Modifier
                             .fillMaxWidth(frac.coerceIn(0f, 1f))
                             .fillMaxHeight()
-                            .clip(RoundedCornerShape(2.dp))
-                            .background(c.gold)
+                            .clip(RoundedCornerShape(3.dp))
+                            .background(
+                                Brush.horizontalGradient(listOf(c.goldDeep, c.gold, c.goldHighlight))
+                            )
                     )
                 }
 
                 if (playerBadgeCounts.isNotEmpty()) {
                     Spacer(Modifier.height(12.dp))
-                    FlowRow(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    LazyRow(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
-                        playerBadgeCounts.forEach { (name, count) ->
+                        items(items = playerBadgeCounts, key = { it.first }) { (name, count) ->
                             StatusBadge(
-                                text = "${name.uppercase()} · $count",
+                                text = "${name.uppercase()}: $count",
                                 textColor = c.textPrimary,
                                 bgColor = c.cardRaised,
-                                borderColor = c.cardBorder
+                                borderColor = c.cardBorderStrong
                             )
                         }
                     }
@@ -284,6 +329,81 @@ fun AchievementsScreen(
             }
         }
 
+        // Tier filter chips & Hardest-first sort toggle
+        item(key = "tier_filter") {
+            LazyRow(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                item(key = "sort_hardest") {
+                    Surface(
+                        shape = RoundedCornerShape(8.dp),
+                        color = if (sortHardestFirst) c.goldSoft else c.card,
+                        border = BorderStroke(1.dp, if (sortHardestFirst) c.gold else c.cardBorder),
+                        onClick = {
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            sortHardestFirst = !sortHardestFirst
+                        }
+                    ) {
+                        Text(
+                            text = if (sortHardestFirst) "HARDEST ↓" else "DEFAULT",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = if (sortHardestFirst) c.gold else c.textSecondary,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp)
+                        )
+                    }
+                }
+                item(key = "tier_all") {
+                    val active = selectedTierFilter == null
+                    Surface(
+                        shape = RoundedCornerShape(8.dp),
+                        color = if (active) c.cardRaised else c.card,
+                        border = BorderStroke(1.dp, if (active) c.cardBorderStrong else c.cardBorder),
+                        onClick = {
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            selectedTierFilter = null
+                        }
+                    ) {
+                        Text(
+                            text = "ALL TIERS",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = if (active) c.textPrimary else c.textMuted,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp)
+                        )
+                    }
+                }
+                items(
+                    items = listOf(
+                        AchievementTier.MYTHIC,
+                        AchievementTier.EPIC,
+                        AchievementTier.RARE,
+                        AchievementTier.COMMON
+                    ),
+                    key = { it.name }
+                ) { tier ->
+                    val active = selectedTierFilter == tier
+                    val tColor = tierBadgeColor(tier)
+                    Surface(
+                        shape = RoundedCornerShape(8.dp),
+                        color = if (active) tColor.copy(alpha = 0.22f) else c.card,
+                        border = BorderStroke(1.dp, if (active) tColor else c.cardBorder),
+                        onClick = {
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            selectedTierFilter = if (active) null else tier
+                        }
+                    ) {
+                        Text(
+                            text = tier.label,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = if (active) tColor else c.textSecondary,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp)
+                        )
+                    }
+                }
+            }
+        }
+
         // Filtered progress caption
         item(key = "filter_meta") {
             Row(
@@ -308,14 +428,24 @@ fun AchievementsScreen(
             val unlocks = unlocksByAchievement[def.id].orEmpty()
             val isUnlocked = unlocks.isNotEmpty()
             val isManual = def.type == AchievementType.MANUAL
+            val tColor = tierBadgeColor(def.tier)
+            val emblemSize = when (def.tier) {
+                AchievementTier.MYTHIC -> 50
+                AchievementTier.EPIC -> 46
+                AchievementTier.RARE -> 42
+                AchievementTier.COMMON -> 38
+            }
 
             FeltCard(
                 containerColor = if (isUnlocked) c.cardRaised else c.card,
                 borderColor = when {
+                    isUnlocked && def.tier == AchievementTier.MYTHIC -> tColor.copy(alpha = 0.78f)
+                    isUnlocked && def.tier == AchievementTier.EPIC -> tColor.copy(alpha = 0.65f)
                     isUnlocked && isManual -> c.accentBorder
-                    isUnlocked -> c.goldBorder
+                    isUnlocked -> c.goldBorder.copy(alpha = 0.75f)
                     else -> c.cardBorder
                 },
+                borderWidth = if (isUnlocked && def.tier == AchievementTier.MYTHIC) 1.5.dp else 1.dp,
                 onClick = if (isManual && !isReadOnly) {
                     {
                         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
@@ -332,36 +462,22 @@ fun AchievementsScreen(
                 ) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
                         modifier = Modifier.weight(1f)
                     ) {
-                        Box(
-                            modifier = Modifier
-                                .size(36.dp)
-                                .clip(RoundedCornerShape(8.dp))
-                                .background(if (isUnlocked) c.goldSoft else c.inputBg)
-                                .border(
-                                    1.dp,
-                                    if (isUnlocked) c.goldBorder.copy(alpha = 0.55f) else c.hairline,
-                                    RoundedCornerShape(8.dp)
-                                ),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                imageVector = when {
-                                    isUnlocked -> Icons.Outlined.WorkspacePremium
-                                    isManual -> Icons.Outlined.PersonAdd
-                                    else -> Icons.Outlined.Lock
-                                },
-                                contentDescription = null,
-                                tint = if (isUnlocked) c.gold else c.textMuted,
-                                modifier = Modifier.size(18.dp)
-                            )
-                        }
+                        BadgeEmblem(
+                            badge = def,
+                            unlocked = isUnlocked,
+                            sizeDp = emblemSize
+                        )
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
                                 text = def.title,
-                                style = MaterialTheme.typography.titleMedium,
+                                style = MaterialTheme.typography.titleLarge.copy(
+                                    fontFamily = BarlowCondensedFontFamily,
+                                    fontSize = 18.sp,
+                                    letterSpacing = 0.8.sp
+                                ),
                                 color = if (isUnlocked) c.textPrimary else c.textSecondary,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
@@ -369,7 +485,7 @@ fun AchievementsScreen(
                             Text(
                                 text = def.description,
                                 style = MaterialTheme.typography.bodySmall,
-                                color = c.textMuted
+                                color = c.textSecondary
                             )
                         }
                     }
@@ -378,11 +494,22 @@ fun AchievementsScreen(
                         horizontalAlignment = Alignment.End,
                         verticalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
-                        StatusBadge(
-                            text = def.type.label,
-                            textColor = if (isManual) c.accent else if (isUnlocked) c.gold else c.textMuted,
-                            bgColor = if (isManual) c.accentSoft else if (isUnlocked) c.goldSoft else c.inputBg
-                        )
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            StatusBadge(
+                                text = def.tier.label,
+                                textColor = if (isUnlocked) tColor else c.textMuted,
+                                bgColor = if (isUnlocked) tColor.copy(alpha = 0.16f) else c.inputBg,
+                                borderColor = if (isUnlocked) tColor.copy(alpha = 0.45f) else null
+                            )
+                            StatusBadge(
+                                text = def.type.label,
+                                textColor = if (isManual) c.accent else if (isUnlocked) c.gold else c.textMuted,
+                                bgColor = if (isManual) c.accentSoft else if (isUnlocked) c.goldSoft else c.inputBg
+                            )
+                        }
                         Text(
                             text = def.category.label,
                             style = MaterialTheme.typography.labelSmall,

@@ -51,9 +51,16 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.Stroke
+import com.suhag.poolleague.ui.theme.BarlowCondensedFontFamily
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
@@ -839,8 +846,9 @@ private fun ActiveBracketView(
                 leftColor = c.gold,
                 leftBg = c.goldSoft,
                 rightPill = "L → QUALIFIER 2",
-                rightColor = c.win,
-                rightBg = c.winSoft
+                rightColor = c.info,
+                rightBg = c.infoSoft,
+                accentColor = c.gold
             )
         }
 
@@ -875,7 +883,8 @@ private fun ActiveBracketView(
                 leftBg = c.winSoft,
                 rightPill = "L → 4TH PLACE",
                 rightColor = c.danger,
-                rightBg = c.dangerSoft
+                rightBg = c.dangerSoft,
+                accentColor = c.accent
             )
         }
 
@@ -905,9 +914,10 @@ private fun ActiveBracketView(
         // Visual cup match connector
         item(key = "conn_3") {
             BracketFlowNode(
-                centerPill = "CUP MATCH • WINNER TAKES TROPHY",
+                centerPill = "Q2 W → GRAND FINAL • CUP MATCH",
                 centerColor = c.gold,
-                centerBg = c.goldSoft
+                centerBg = c.goldSoft,
+                accentColor = c.gold
             )
         }
 
@@ -1035,25 +1045,40 @@ private fun BracketFlowNode(
     rightBg: Color = Color.Transparent,
     centerPill: String? = null,
     centerColor: Color = Color.Transparent,
-    centerBg: Color = Color.Transparent
+    centerBg: Color = Color.Transparent,
+    accentColor: Color = PoolTheme.colors.cardBorderStrong
 ) {
     val c = PoolTheme.colors
+    val lineColor = accentColor.copy(alpha = 0.55f)
     Column(
         modifier = Modifier.fillMaxWidth(),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        Box(
+        // Crisp top connector stem (forked when dual outcomes)
+        Canvas(
             modifier = Modifier
-                .width(2.dp)
-                .height(8.dp)
-                .background(c.cardBorderStrong)
-        )
+                .fillMaxWidth()
+                .height(14.dp)
+        ) {
+            val cx = size.width / 2f
+            val stroke = 2.dp.toPx()
+            if (centerPill != null) {
+                drawLine(lineColor, Offset(cx, 0f), Offset(cx, size.height), strokeWidth = stroke, cap = StrokeCap.Round)
+            } else {
+                val leftX = size.width * 0.28f
+                val rightX = size.width * 0.72f
+                drawLine(c.cardBorderStrong, Offset(cx, 0f), Offset(cx, size.height * 0.45f), strokeWidth = stroke)
+                drawLine(c.cardBorderStrong, Offset(leftX, size.height * 0.45f), Offset(rightX, size.height * 0.45f), strokeWidth = stroke)
+                drawLine(leftColor.copy(alpha = 0.7f), Offset(leftX, size.height * 0.45f), Offset(leftX, size.height), strokeWidth = stroke, cap = StrokeCap.Round)
+                drawLine(rightColor.copy(alpha = 0.65f), Offset(rightX, size.height * 0.45f), Offset(rightX, size.height), strokeWidth = stroke, cap = StrokeCap.Round)
+            }
+        }
         if (centerPill != null) {
             StatusBadge(
                 text = centerPill,
                 textColor = centerColor,
                 bgColor = centerBg,
-                borderColor = centerColor.copy(alpha = 0.45f)
+                borderColor = centerColor.copy(alpha = 0.55f)
             )
         } else {
             Row(
@@ -1065,7 +1090,7 @@ private fun BracketFlowNode(
                         text = it,
                         textColor = leftColor,
                         bgColor = leftBg,
-                        borderColor = leftColor.copy(alpha = 0.35f)
+                        borderColor = leftColor.copy(alpha = 0.4f)
                     )
                 }
                 rightPill?.let {
@@ -1073,17 +1098,27 @@ private fun BracketFlowNode(
                         text = it,
                         textColor = rightColor,
                         bgColor = rightBg,
-                        borderColor = rightColor.copy(alpha = 0.35f)
+                        borderColor = rightColor.copy(alpha = 0.4f)
                     )
                 }
             }
         }
-        Box(
+        // Bottom stem with crisp downward arrowhead
+        Canvas(
             modifier = Modifier
-                .width(2.dp)
-                .height(8.dp)
-                .background(c.cardBorderStrong)
-        )
+                .fillMaxWidth()
+                .height(14.dp)
+        ) {
+            val cx = size.width / 2f
+            val stroke = 2.dp.toPx()
+            drawLine(lineColor, Offset(cx, 0f), Offset(cx, size.height - 3.dp.toPx()), strokeWidth = stroke, cap = StrokeCap.Round)
+            val arrowPath = Path().apply {
+                moveTo(cx - 5.dp.toPx(), size.height - 6.dp.toPx())
+                lineTo(cx, size.height - 1.dp.toPx())
+                lineTo(cx + 5.dp.toPx(), size.height - 6.dp.toPx())
+            }
+            drawPath(arrowPath, lineColor, style = Stroke(width = stroke, cap = StrokeCap.Round, join = StrokeJoin.Round))
+        }
     }
 }
 
@@ -1120,10 +1155,14 @@ private fun PlayoffMatchCard(
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                StatusBadge(
+                Text(
                     text = badge,
-                    textColor = if (isFinal) c.onGold else accentColor,
-                    bgColor = if (isFinal) c.gold else accentColor.copy(alpha = if (c.isDark) 0.16f else 0.12f)
+                    style = MaterialTheme.typography.titleLarge.copy(
+                        fontFamily = BarlowCondensedFontFamily,
+                        fontSize = 18.sp,
+                        letterSpacing = 1.0.sp
+                    ),
+                    color = if (isFinal) c.gold else c.textPrimary
                 )
                 StatusBadge(
                     text = outcomePill,
@@ -1196,15 +1235,24 @@ private fun PlayoffPlayerSlot(
     modifier: Modifier = Modifier
 ) {
     val c = PoolTheme.colors
-    val winAccent = if (isFinal) c.gold else c.accent
+    val isTbd = playerName == "TBD"
+    val winAccent = c.gold
     val winBg = if (isFinal) c.goldSoft else c.cardRaised
+    val seedLabel = when {
+        seedTag.startsWith("#") -> "Seed $seedTag"
+        seedTag == "Q1 L" -> "Q1 Loser"
+        seedTag == "Q1 W" -> "Q1 Winner"
+        seedTag == "Q2 W" -> "Q2 Winner"
+        seedTag == "ELIM W" -> "Elim Winner"
+        else -> seedTag
+    }
 
     val bg by animateColorAsState(
         targetValue = when {
             isWinner -> winBg
             isLoser -> c.inputBg.copy(alpha = 0.55f)
             enabled -> c.inputBg
-            else -> c.inputBg.copy(alpha = 0.45f)
+            else -> Color.Transparent
         },
         tween(200),
         label = "slotBg"
@@ -1220,48 +1268,90 @@ private fun PlayoffPlayerSlot(
         label = "slotBorder"
     )
 
-    Surface(
-        modifier = modifier,
-        enabled = enabled,
-        shape = RoundedCornerShape(8.dp),
-        color = bg,
-        border = BorderStroke(if (isWinner) 1.5.dp else 1.dp, border),
-        onClick = onClick
-    ) {
-        Column(
-            modifier = Modifier.padding(horizontal = 8.dp, vertical = 12.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(4.dp)
+    if (isTbd && !enabled) {
+        // Dashed TBD placeholder box for undecided bracket slots
+        Box(
+            modifier = modifier
+                .clip(RoundedCornerShape(8.dp))
+                .background(c.inputBg.copy(alpha = 0.35f)),
+            contentAlignment = Alignment.Center
         ) {
-            Text(
-                text = when {
-                    isWinner -> "WIN • $seedTag"
-                    else -> seedTag
-                },
-                style = MaterialTheme.typography.labelSmall,
-                color = when {
-                    isWinner -> winAccent
-                    enabled -> c.textSecondary
-                    else -> c.textMuted
-                }
-            )
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            Canvas(modifier = Modifier.matchParentSize()) {
+                drawRoundRect(
+                    color = c.cardBorderStrong,
+                    cornerRadius = CornerRadius(8.dp.toPx(), 8.dp.toPx()),
+                    style = Stroke(
+                        width = 1.2.dp.toPx(),
+                        pathEffect = PathEffect.dashPathEffect(floatArrayOf(10f, 8f), 0f)
+                    )
+                )
+            }
+            Column(
+                modifier = Modifier.padding(horizontal = 8.dp, vertical = 12.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(2.dp)
             ) {
-                ballNumber?.let { PoolBallAvatar(ballNumber = it, sizeDp = 18) }
                 Text(
-                    text = playerName,
-                    style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold),
+                    text = seedLabel,
+                    style = MaterialTheme.typography.labelSmall.tabular(),
+                    color = c.textMuted
+                )
+                Text(
+                    text = "TBD",
+                    style = MaterialTheme.typography.titleMedium.copy(
+                        fontFamily = BarlowCondensedFontFamily,
+                        letterSpacing = 1.0.sp
+                    ),
+                    color = c.textMuted
+                )
+            }
+        }
+    } else {
+        Surface(
+            modifier = modifier,
+            enabled = enabled,
+            shape = RoundedCornerShape(8.dp),
+            color = bg,
+            border = BorderStroke(if (isWinner) 1.6.dp else 1.dp, border),
+            onClick = onClick
+        ) {
+            Column(
+                modifier = Modifier.padding(horizontal = 8.dp, vertical = 12.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                Text(
+                    text = if (isWinner) "WINNER • $seedLabel" else seedLabel,
+                    style = MaterialTheme.typography.labelSmall.tabular(),
                     color = when {
-                        isWinner -> c.textPrimary
-                        isLoser -> c.textMuted
-                        enabled -> c.textPrimary
+                        isWinner -> winAccent
+                        enabled -> c.textMuted
                         else -> c.textMuted
                     },
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
+                    maxLines = 1
                 )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    ballNumber?.let { PoolBallAvatar(ballNumber = it, sizeDp = 19) }
+                    Text(
+                        text = playerName,
+                        style = MaterialTheme.typography.titleMedium.copy(
+                            fontFamily = BarlowCondensedFontFamily,
+                            fontSize = 18.sp,
+                            letterSpacing = 0.6.sp
+                        ),
+                        color = when {
+                            isWinner -> c.textPrimary
+                            isLoser -> c.textMuted
+                            enabled -> c.textPrimary
+                            else -> c.textMuted
+                        },
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
             }
         }
     }

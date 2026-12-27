@@ -46,6 +46,9 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
+import com.suhag.poolleague.data.AchievementCategory
+import com.suhag.poolleague.data.AchievementDef
+import com.suhag.poolleague.data.AchievementTier
 import com.suhag.poolleague.data.EarnedAwards
 import com.suhag.poolleague.ui.theme.PoolTheme
 import com.suhag.poolleague.ui.theme.tabular
@@ -865,4 +868,388 @@ fun formatPlayerName(name: String, isOverseas: Boolean): String {
 fun formatPlayerName(name: String, overseasByKey: Map<String, Boolean>): String {
     val isOverseas = overseasByKey[name.trim().lowercase(Locale.getDefault())] == true
     return formatPlayerName(name, isOverseas)
+}
+
+/**
+ * Pure Compose Canvas prestige Badge Emblem renderer (100% vector, zero raster bloat):
+ * - 4 distinct rarity silhouettes:
+ *   - COMMON: Clean circular coin ring (matte bronze/slate)
+ *   - RARE: Hexagonal shield (brushed silver/steel)
+ *   - EPIC: Double-ring octagon crest (deep gold + electric violet/amber bevel)
+ *   - MYTHIC: Bulky crowned crest shield with dual metallic gold + crimson/orange inner bezel,
+ *             side notches, and static radial highlight glow
+ * - 15 unique category center glyphs drawn cleanly in vector strokes.
+ */
+@Composable
+fun BadgeEmblem(
+    badge: AchievementDef,
+    unlocked: Boolean,
+    sizeDp: Int = 42,
+    modifier: Modifier = Modifier
+) {
+    val tier = badge.tier
+    val category = badge.category
+    Canvas(modifier = modifier.size(sizeDp.dp)) {
+        val w = size.width
+        val h = size.height
+        val cx = w / 2f
+        val cy = h / 2f
+        val r = minOf(w, h) * 0.44f
+
+        val glyphColor = if (unlocked) {
+            when (tier) {
+                AchievementTier.MYTHIC -> Color(0xFFFFEBA8)
+                AchievementTier.EPIC -> Color(0xFFFDE68A)
+                AchievementTier.RARE -> Color(0xFFE5EDF5)
+                AchievementTier.COMMON -> Color(0xFFE5C49E)
+            }
+        } else {
+            Color(0xFF52525B)
+        }
+
+        // Static subtle radial halo on unlocked MYTHIC / EPIC emblems
+        if (unlocked && (tier == AchievementTier.MYTHIC || tier == AchievementTier.EPIC)) {
+            drawCircle(
+                brush = Brush.radialGradient(
+                    colors = if (tier == AchievementTier.MYTHIC) {
+                        listOf(Color(0x55E5B94C), Color(0x22DC2626), Color.Transparent)
+                    } else {
+                        listOf(Color(0x40A855F7), Color.Transparent)
+                    },
+                    center = Offset(cx, cy),
+                    radius = r * 1.25f
+                ),
+                radius = r * 1.25f,
+                center = Offset(cx, cy)
+            )
+        }
+
+        fun polygonPath(sides: Int, radius: Float, startAngleDeg: Float = -90f, yOffset: Float = 0f): Path {
+            return Path().apply {
+                for (i in 0 until sides) {
+                    val rad = Math.toRadians((startAngleDeg + i * (360.0 / sides)))
+                    val px = cx + (radius * kotlin.math.cos(rad)).toFloat()
+                    val py = cy + yOffset + (radius * kotlin.math.sin(rad)).toFloat()
+                    if (i == 0) moveTo(px, py) else lineTo(px, py)
+                }
+                close()
+            }
+        }
+
+        when (tier) {
+            AchievementTier.COMMON -> {
+                val fill = if (unlocked) {
+                    Brush.linearGradient(listOf(Color(0xFF3E2D20), Color(0xFF1A1410)))
+                } else {
+                    Brush.linearGradient(listOf(Color(0xFF19191B), Color(0xFF111113)))
+                }
+                val ring = if (unlocked) {
+                    Brush.linearGradient(listOf(Color(0xFFE2A876), Color(0xFF8C5832)))
+                } else {
+                    Brush.linearGradient(listOf(Color(0xFF3A3A3E), Color(0xFF262629)))
+                }
+                drawCircle(fill, radius = r, center = Offset(cx, cy))
+                drawCircle(ring, radius = r, center = Offset(cx, cy), style = Stroke(width = w * 0.065f))
+                drawCircle(
+                    color = if (unlocked) Color(0x44FFFFFF) else Color(0x1AFFFFFF),
+                    radius = r * 0.78f,
+                    center = Offset(cx, cy),
+                    style = Stroke(width = w * 0.022f)
+                )
+            }
+
+            AchievementTier.RARE -> {
+                val outer = polygonPath(6, r * 1.03f, -90f)
+                val inner = polygonPath(6, r * 0.80f, -90f)
+                val fill = if (unlocked) {
+                    Brush.linearGradient(listOf(Color(0xFF1E3247), Color(0xFF0E1620)))
+                } else {
+                    Brush.linearGradient(listOf(Color(0xFF18191C), Color(0xFF101113)))
+                }
+                val border = if (unlocked) {
+                    Brush.linearGradient(listOf(Color(0xFFE2E8F0), Color(0xFF60A5FA), Color(0xFF475569)))
+                } else {
+                    Brush.linearGradient(listOf(Color(0xFF3F3F46), Color(0xFF27272A)))
+                }
+                drawPath(outer, fill)
+                drawPath(outer, border, style = Stroke(width = w * 0.075f, join = StrokeJoin.Round))
+                drawPath(
+                    inner,
+                    color = if (unlocked) Color(0x6693C5FD) else Color(0x22FFFFFF),
+                    style = Stroke(width = w * 0.025f, join = StrokeJoin.Round)
+                )
+            }
+
+            AchievementTier.EPIC -> {
+                val outer = polygonPath(8, r * 1.04f, -67.5f)
+                val inner = polygonPath(8, r * 0.78f, -67.5f)
+                val fill = if (unlocked) {
+                    Brush.linearGradient(listOf(Color(0xFF34184E), Color(0xFF140C1E)))
+                } else {
+                    Brush.linearGradient(listOf(Color(0xFF18171C), Color(0xFF100F13)))
+                }
+                val goldOuter = if (unlocked) {
+                    Brush.linearGradient(listOf(Color(0xFFFFEBA8), Color(0xFFE5B94C), Color(0xFF9A6B16)))
+                } else {
+                    Brush.linearGradient(listOf(Color(0xFF44404A), Color(0xFF29262E)))
+                }
+                val innerBevel = if (unlocked) Color(0xFFC084FC) else Color(0xFF322F38)
+                drawPath(outer, fill)
+                drawPath(outer, goldOuter, style = Stroke(width = w * 0.085f, join = StrokeJoin.Round))
+                drawPath(inner, color = innerBevel, style = Stroke(width = w * 0.036f, join = StrokeJoin.Round))
+            }
+
+            AchievementTier.MYTHIC -> {
+                // Bulky crowned crest shield with corner notches and dual gold + crimson/orange inner bezel
+                val crownY = cy - r * 0.88f
+                val crown = Path().apply {
+                    moveTo(cx - r * 0.44f, crownY + r * 0.20f)
+                    lineTo(cx - r * 0.50f, crownY - r * 0.14f)
+                    lineTo(cx - r * 0.19f, crownY + r * 0.05f)
+                    lineTo(cx, crownY - r * 0.22f)
+                    lineTo(cx + r * 0.19f, crownY + r * 0.05f)
+                    lineTo(cx + r * 0.50f, crownY - r * 0.14f)
+                    lineTo(cx + r * 0.44f, crownY + r * 0.20f)
+                    close()
+                }
+                val shield = Path().apply {
+                    moveTo(cx - r * 0.86f, cy - r * 0.62f)
+                    lineTo(cx + r * 0.86f, cy - r * 0.62f)
+                    lineTo(cx + r * 0.96f, cy - r * 0.24f)
+                    lineTo(cx + r * 0.84f, cy + r * 0.24f)
+                    lineTo(cx + r * 0.48f, cy + r * 0.72f)
+                    lineTo(cx, cy + r * 1.02f)
+                    lineTo(cx - r * 0.48f, cy + r * 0.72f)
+                    lineTo(cx - r * 0.84f, cy + r * 0.24f)
+                    lineTo(cx - r * 0.96f, cy - r * 0.24f)
+                    close()
+                }
+                val innerShield = Path().apply {
+                    moveTo(cx - r * 0.66f, cy - r * 0.44f)
+                    lineTo(cx + r * 0.66f, cy - r * 0.44f)
+                    lineTo(cx + r * 0.72f, cy - r * 0.18f)
+                    lineTo(cx + r * 0.64f, cy + r * 0.18f)
+                    lineTo(cx + r * 0.36f, cy + r * 0.54f)
+                    lineTo(cx, cy + r * 0.78f)
+                    lineTo(cx - r * 0.36f, cy + r * 0.54f)
+                    lineTo(cx - r * 0.64f, cy + r * 0.18f)
+                    lineTo(cx - r * 0.72f, cy - r * 0.18f)
+                    close()
+                }
+                val fill = if (unlocked) {
+                    Brush.verticalGradient(listOf(Color(0xFF4A1216), Color(0xFF1F0A0C), Color(0xFF0E0909)))
+                } else {
+                    Brush.verticalGradient(listOf(Color(0xFF1D1B1D), Color(0xFF111011)))
+                }
+                val outerGold = if (unlocked) {
+                    Brush.linearGradient(listOf(Color(0xFFFFF3C4), Color(0xFFE5B94C), Color(0xFF9A6B16)))
+                } else {
+                    Brush.linearGradient(listOf(Color(0xFF4B474A), Color(0xFF2B282A)))
+                }
+                val crimsonInner = if (unlocked) {
+                    Brush.linearGradient(listOf(Color(0xFFFB923C), Color(0xFFDC2626)))
+                } else {
+                    Brush.linearGradient(listOf(Color(0xFF3A363A), Color(0xFF242124)))
+                }
+                drawPath(crown, outerGold)
+                drawPath(shield, fill)
+                drawPath(shield, outerGold, style = Stroke(width = w * 0.095f, join = StrokeJoin.Round))
+                drawPath(innerShield, crimsonInner, style = Stroke(width = w * 0.042f, join = StrokeJoin.Round))
+            }
+        }
+
+        // Category-specific crisp center glyph
+        val gs = r * 0.44f
+        val gy = if (tier == AchievementTier.MYTHIC) cy + r * 0.04f else cy
+        val sw = (w * 0.055f).coerceAtLeast(1.4f)
+        val strokeStyle = Stroke(width = sw, cap = StrokeCap.Round, join = StrokeJoin.Round)
+
+        when (category) {
+            AchievementCategory.CRICKET -> {
+                // Angled cricket bat + ball spark
+                drawLine(glyphColor, Offset(cx - gs * 0.7f, gy + gs * 0.75f), Offset(cx + gs * 0.55f, gy - gs * 0.55f), strokeWidth = sw * 1.4f, cap = StrokeCap.Round)
+                drawCircle(glyphColor, radius = gs * 0.28f, center = Offset(cx - gs * 0.45f, gy - gs * 0.35f))
+            }
+            AchievementCategory.F1, AchievementCategory.SUBWAY_SURFERS -> {
+                // Fast lightning bolt
+                val bolt = Path().apply {
+                    moveTo(cx + gs * 0.15f, gy - gs * 0.9f)
+                    lineTo(cx - gs * 0.55f, gy + gs * 0.05f)
+                    lineTo(cx + gs * 0.05f, gy + gs * 0.05f)
+                    lineTo(cx - gs * 0.15f, gy + gs * 0.9f)
+                    lineTo(cx + gs * 0.55f, gy - gs * 0.08f)
+                    lineTo(cx - gs * 0.05f, gy - gs * 0.08f)
+                    close()
+                }
+                drawPath(bolt, glyphColor)
+            }
+            AchievementCategory.FOOTBALL -> {
+                // Classic ball circle + inner pentagon
+                drawCircle(glyphColor, radius = gs * 0.85f, center = Offset(cx, gy), style = strokeStyle)
+                val pent = Path().apply {
+                    for (i in 0..4) {
+                        val a = Math.toRadians(-90.0 + i * 72.0)
+                        val px = cx + (gs * 0.42f * kotlin.math.cos(a)).toFloat()
+                        val py = gy + (gs * 0.42f * kotlin.math.sin(a)).toFloat()
+                        if (i == 0) moveTo(px, py) else lineTo(px, py)
+                    }
+                    close()
+                }
+                drawPath(pent, glyphColor)
+            }
+            AchievementCategory.CLASH -> {
+                // 3-point royal crown
+                val cPath = Path().apply {
+                    moveTo(cx - gs * 0.85f, gy + gs * 0.55f)
+                    lineTo(cx - gs * 0.85f, gy - gs * 0.35f)
+                    lineTo(cx - gs * 0.30f, gy + gs * 0.05f)
+                    lineTo(cx, gy - gs * 0.65f)
+                    lineTo(cx + gs * 0.30f, gy + gs * 0.05f)
+                    lineTo(cx + gs * 0.85f, gy - gs * 0.35f)
+                    lineTo(cx + gs * 0.85f, gy + gs * 0.55f)
+                    close()
+                }
+                drawPath(cPath, glyphColor)
+            }
+            AchievementCategory.MLBB -> {
+                // Crossed twin blades
+                drawLine(glyphColor, Offset(cx - gs * 0.7f, gy - gs * 0.7f), Offset(cx + gs * 0.7f, gy + gs * 0.7f), strokeWidth = sw * 1.2f, cap = StrokeCap.Round)
+                drawLine(glyphColor, Offset(cx + gs * 0.7f, gy - gs * 0.7f), Offset(cx - gs * 0.7f, gy + gs * 0.7f), strokeWidth = sw * 1.2f, cap = StrokeCap.Round)
+                drawCircle(glyphColor, radius = gs * 0.16f, center = Offset(cx, gy))
+            }
+            AchievementCategory.MINECRAFT -> {
+                // Sharp faceted diamond
+                val dia = Path().apply {
+                    moveTo(cx, gy - gs * 0.9f)
+                    lineTo(cx + gs * 0.78f, gy)
+                    lineTo(cx, gy + gs * 0.9f)
+                    lineTo(cx - gs * 0.78f, gy)
+                    close()
+                }
+                drawPath(dia, glyphColor, style = strokeStyle)
+                drawPath(
+                    Path().apply {
+                        moveTo(cx, gy - gs * 0.45f)
+                        lineTo(cx + gs * 0.38f, gy)
+                        lineTo(cx, gy + gs * 0.45f)
+                        lineTo(cx - gs * 0.38f, gy)
+                        close()
+                    },
+                    glyphColor.copy(alpha = if (unlocked) 0.55f else 0.25f)
+                )
+            }
+            AchievementCategory.MINI_MILITIA -> {
+                // Tactical crosshair reticle
+                drawCircle(glyphColor, radius = gs * 0.58f, center = Offset(cx, gy), style = strokeStyle)
+                drawLine(glyphColor, Offset(cx, gy - gs * 0.95f), Offset(cx, gy - gs * 0.3f), strokeWidth = sw, cap = StrokeCap.Round)
+                drawLine(glyphColor, Offset(cx, gy + gs * 0.3f), Offset(cx, gy + gs * 0.95f), strokeWidth = sw, cap = StrokeCap.Round)
+                drawLine(glyphColor, Offset(cx - gs * 0.95f, gy), Offset(cx - gs * 0.3f, gy), strokeWidth = sw, cap = StrokeCap.Round)
+                drawLine(glyphColor, Offset(cx + gs * 0.3f, gy), Offset(cx + gs * 0.95f, gy), strokeWidth = sw, cap = StrokeCap.Round)
+                drawCircle(glyphColor, radius = gs * 0.14f, center = Offset(cx, gy))
+            }
+            AchievementCategory.AMONG_US -> {
+                // Rounded visor eye oval
+                drawRoundRect(
+                    color = glyphColor,
+                    topLeft = Offset(cx - gs * 0.85f, gy - gs * 0.45f),
+                    size = Size(gs * 1.7f, gs * 0.9f),
+                    cornerRadius = CornerRadius(gs * 0.45f, gs * 0.45f),
+                    style = strokeStyle
+                )
+                drawCircle(glyphColor, radius = gs * 0.24f, center = Offset(cx + gs * 0.18f, gy))
+            }
+            AchievementCategory.TEMPLE_RUN -> {
+                // Temple flame / idol triangle
+                val flame = Path().apply {
+                    moveTo(cx, gy - gs * 0.9f)
+                    cubicTo(cx + gs * 0.78f, gy - gs * 0.1f, cx + gs * 0.65f, gy + gs * 0.85f, cx, gy + gs * 0.85f)
+                    cubicTo(cx - gs * 0.65f, gy + gs * 0.85f, cx - gs * 0.78f, gy - gs * 0.1f, cx, gy - gs * 0.9f)
+                    close()
+                }
+                drawPath(flame, glyphColor)
+            }
+            AchievementCategory.LUDO_KING -> {
+                // Die square with 5 pips
+                drawRoundRect(
+                    color = glyphColor,
+                    topLeft = Offset(cx - gs * 0.72f, gy - gs * 0.72f),
+                    size = Size(gs * 1.44f, gs * 1.44f),
+                    cornerRadius = CornerRadius(gs * 0.28f, gs * 0.28f),
+                    style = strokeStyle
+                )
+                val pr = gs * 0.13f
+                listOf(
+                    Offset(cx, gy),
+                    Offset(cx - gs * 0.34f, gy - gs * 0.34f),
+                    Offset(cx + gs * 0.34f, gy - gs * 0.34f),
+                    Offset(cx - gs * 0.34f, gy + gs * 0.34f),
+                    Offset(cx + gs * 0.34f, gy + gs * 0.34f)
+                ).forEach { drawCircle(glyphColor, radius = pr, center = it) }
+            }
+            AchievementCategory.MARVEL -> {
+                // Concentric shield with center star
+                drawCircle(glyphColor, radius = gs * 0.85f, center = Offset(cx, gy), style = strokeStyle)
+                drawCircle(glyphColor, radius = gs * 0.45f, center = Offset(cx, gy), style = Stroke(width = sw * 0.75f))
+                drawCircle(glyphColor, radius = gs * 0.20f, center = Offset(cx, gy))
+            }
+            AchievementCategory.DC -> {
+                // Winged bat crest silhouette
+                val bat = Path().apply {
+                    moveTo(cx, gy + gs * 0.55f)
+                    lineTo(cx - gs * 0.35f, gy + gs * 0.18f)
+                    lineTo(cx - gs * 0.92f, gy + gs * 0.08f)
+                    lineTo(cx - gs * 0.62f, gy - gs * 0.45f)
+                    lineTo(cx - gs * 0.22f, gy - gs * 0.18f)
+                    lineTo(cx, gy - gs * 0.55f)
+                    lineTo(cx + gs * 0.22f, gy - gs * 0.18f)
+                    lineTo(cx + gs * 0.62f, gy - gs * 0.45f)
+                    lineTo(cx + gs * 0.92f, gy + gs * 0.08f)
+                    lineTo(cx + gs * 0.35f, gy + gs * 0.18f)
+                    close()
+                }
+                drawPath(bat, glyphColor)
+            }
+            AchievementCategory.BEN_10 -> {
+                // Iconic hourglass Omnitrix dial
+                drawCircle(glyphColor, radius = gs * 0.85f, center = Offset(cx, gy), style = strokeStyle)
+                val hourglass = Path().apply {
+                    moveTo(cx - gs * 0.52f, gy - gs * 0.56f)
+                    lineTo(cx + gs * 0.52f, gy - gs * 0.56f)
+                    lineTo(cx + gs * 0.08f, gy)
+                    lineTo(cx + gs * 0.52f, gy + gs * 0.56f)
+                    lineTo(cx - gs * 0.52f, gy + gs * 0.56f)
+                    lineTo(cx - gs * 0.08f, gy)
+                    close()
+                }
+                drawPath(hourglass, glyphColor)
+            }
+            AchievementCategory.POWER_RANGERS -> {
+                // Sharp morpher diamond visor + bolt bar
+                val morph = Path().apply {
+                    moveTo(cx, gy - gs * 0.88f)
+                    lineTo(cx + gs * 0.88f, gy)
+                    lineTo(cx, gy + gs * 0.88f)
+                    lineTo(cx - gs * 0.88f, gy)
+                    close()
+                }
+                drawPath(morph, glyphColor, style = strokeStyle)
+                drawLine(glyphColor, Offset(cx - gs * 0.52f, gy), Offset(cx + gs * 0.52f, gy), strokeWidth = sw * 1.15f, cap = StrokeCap.Round)
+                drawLine(glyphColor, Offset(cx + gs * 0.10f, gy - gs * 0.45f), Offset(cx - gs * 0.10f, gy + gs * 0.45f), strokeWidth = sw * 1.15f, cap = StrokeCap.Round)
+            }
+            AchievementCategory.ALL -> {
+                drawCircle(glyphColor, radius = gs * 0.65f, center = Offset(cx, gy), style = strokeStyle)
+            }
+        }
+    }
+}
+
+@Composable
+fun tierBadgeColor(tier: AchievementTier): Color {
+    val c = PoolTheme.colors
+    return when (tier) {
+        AchievementTier.MYTHIC -> Color(0xFFFB923C)
+        AchievementTier.EPIC -> Color(0xFFC084FC)
+        AchievementTier.RARE -> Color(0xFF60A5FA)
+        AchievementTier.COMMON -> c.textMuted
+    }
 }

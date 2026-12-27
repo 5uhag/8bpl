@@ -1,7 +1,12 @@
 package com.suhag.poolleague.ui.screens
 
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -36,6 +41,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.MenuBook
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Archive
+import androidx.compose.material.icons.outlined.ArrowUpward
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.Edit
@@ -62,6 +68,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -786,11 +793,16 @@ private fun ActiveTournamentView(
     var showTitleDialog by remember { mutableStateOf(false) }
     var showFinishMenu by remember { mutableStateOf(false) }
     var confirmDiscard by remember { mutableStateOf(false) }
+    val showGoToTop by remember {
+        derivedStateOf { listState.firstVisibleItemIndex >= 2 }
+    }
+    val allRoundsPlayed = playedCount == totalCount && totalCount > 0
 
+    Box(modifier = Modifier.fillMaxSize()) {
     LazyColumn(
         state = listState,
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 32.dp),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 76.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         // Header status card
@@ -996,28 +1008,16 @@ private fun ActiveTournamentView(
                         PlainRankText(rank = row.rank, widthDp = 28)
                         PoolBallAvatar(ballNumber = ballNum, sizeDp = 21)
                         Spacer(Modifier.width(8.dp))
-                        Row(
-                            modifier = Modifier.weight(1f),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(4.dp)
-                        ) {
-                            Text(
-                                text = formatPlayerName(row.playerName, overseasByKey),
-                                style = MaterialTheme.typography.bodyMedium.copy(
-                                    fontWeight = if (idx == 0) FontWeight.Bold else FontWeight.SemiBold
-                                ),
-                                color = if (eliminatedZone) c.textSecondary else c.textPrimary,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.weight(1f, fill = false)
-                            )
-                            RankRewardBadge(
-                                rank = row.rank,
-                                totalPlayers = standings.size,
-                                sizeDp = 16
-                            )
-                            StreakBadge(streaksByPlayerId[row.playerId] ?: 0)
-                        }
+                        Text(
+                            text = formatPlayerName(row.playerName, overseasByKey),
+                            style = MaterialTheme.typography.bodyMedium.copy(
+                                fontWeight = if (idx == 0) FontWeight.Bold else FontWeight.SemiBold
+                            ),
+                            color = if (eliminatedZone) c.textSecondary else c.textPrimary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f)
+                        )
                         Text(
                             text = "${row.points}",
                             style = MaterialTheme.typography.titleMedium.tabular(),
@@ -1253,6 +1253,93 @@ private fun ActiveTournamentView(
                 }
             )
         }
+
+        // Subtle compact end-of-list footer card back to Standings & Playoffs
+        item(key = "rounds_footer") {
+            FeltCard(
+                containerColor = if (allRoundsPlayed) c.goldSoft else c.card,
+                borderColor = if (allRoundsPlayed) c.goldBorder else c.cardBorder,
+                onClick = {
+                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    scope.launch { listState.animateScrollToItem(0) }
+                }
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Text(
+                        text = if (allRoundsPlayed) "All $totalCount rounds complete" else "$playedCount / $totalCount rounds played",
+                        style = MaterialTheme.typography.bodySmall.tabular().copy(fontWeight = FontWeight.SemiBold),
+                        color = if (allRoundsPlayed) c.gold else c.textSecondary
+                    )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Icon(
+                            Icons.Outlined.ArrowUpward,
+                            contentDescription = null,
+                            tint = if (allRoundsPlayed) c.gold else c.accent,
+                            modifier = Modifier.size(14.dp)
+                        )
+                        Text(
+                            text = if (hasPendingTiebreaker) "TIEBREAKER & TOP" else "STANDINGS & PLAYOFFS",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = if (allRoundsPlayed) c.gold else c.accent
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    // Minimal floating "Go to Top / Standings & Playoffs" pill button
+    AnimatedVisibility(
+        visible = showGoToTop,
+        enter = fadeIn(tween(180)) + slideInVertically { it / 2 },
+        exit = fadeOut(tween(150)) + slideOutVertically { it / 2 },
+        modifier = Modifier
+            .align(Alignment.BottomCenter)
+            .padding(bottom = 14.dp)
+    ) {
+        Surface(
+            shape = RoundedCornerShape(20.dp),
+            color = if (allRoundsPlayed || hasPendingTiebreaker) c.gold else c.cardRaised,
+            border = BorderStroke(
+                1.dp,
+                if (allRoundsPlayed || hasPendingTiebreaker) c.goldHighlight else c.cardBorderStrong
+            ),
+            shadowElevation = 2.dp,
+            onClick = {
+                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                scope.launch { listState.animateScrollToItem(0) }
+            }
+        ) {
+            Row(
+                modifier = Modifier.padding(horizontal = 14.dp, vertical = 9.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                Icon(
+                    Icons.Outlined.ArrowUpward,
+                    contentDescription = "Scroll to top",
+                    tint = if (allRoundsPlayed || hasPendingTiebreaker) c.onGold else c.gold,
+                    modifier = Modifier.size(15.dp)
+                )
+                Text(
+                    text = when {
+                        hasPendingTiebreaker -> "TOP • TIEBREAKER"
+                        allRoundsPlayed -> "STANDINGS & PLAYOFFS"
+                        else -> "TOP • STANDINGS"
+                    },
+                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                    color = if (allRoundsPlayed || hasPendingTiebreaker) c.onGold else c.textPrimary
+                )
+            }
+        }
+    }
     }
 
     editingRound?.let { target ->
