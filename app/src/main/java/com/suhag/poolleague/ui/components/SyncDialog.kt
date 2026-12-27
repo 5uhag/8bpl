@@ -152,9 +152,9 @@ fun SyncSessionDialog(
                             color = if (syncState.isLinked) c.textPrimary else c.textSecondary
                         )
                     }
-                    syncState.lastSyncedMillis?.let { ts ->
+                    (syncState.lastPollMillis ?: syncState.lastSyncedMillis)?.let { ts ->
                         Text(
-                            text = SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(ts)),
+                            text = SimpleDateFormat("HH:mm:ss", Locale.getDefault()).format(Date(ts)),
                             style = MaterialTheme.typography.labelSmall.tabular(),
                             color = c.textMuted
                         )
@@ -290,13 +290,16 @@ fun SyncSessionDialog(
                             )
                             Spacer(Modifier.height(8.dp))
                             Text(
-                                text = "Host IP: ${syncState.hostIp}:${syncState.port}",
+                                text = "LISTENING on ${syncState.hostIp}:${syncState.port}",
                                 style = MaterialTheme.typography.bodySmall.tabular(),
                                 color = c.textSecondary
                             )
                             Spacer(Modifier.height(4.dp))
+                            val lastPollText = syncState.lastPollMillis?.let {
+                                "Last poll: ${SimpleDateFormat("HH:mm:ss", Locale.getDefault()).format(Date(it))}"
+                            } ?: "Waiting for first poll"
                             Text(
-                                text = "Peers linked: ${syncState.connectedPeers}",
+                                text = "Viewers: ${syncState.connectedPeers} • $lastPollText",
                                 style = MaterialTheme.typography.labelSmall.tabular(),
                                 color = c.gold
                             )
@@ -374,14 +377,21 @@ fun SyncSessionDialog(
                                 .padding(12.dp),
                             verticalArrangement = Arrangement.spacedBy(4.dp)
                         ) {
-                            Text("PAIRED WITH HOST", style = MaterialTheme.typography.labelSmall, color = c.gold)
+                            Text(
+                                text = if (syncState.isReadOnlyViewer) "READ-ONLY LIVE • 2s POLL" else "PAIRED WITH HOST",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = c.gold
+                            )
                             Text(
                                 text = "${syncState.hostIp}:${syncState.port}",
                                 style = MaterialTheme.typography.titleMedium.tabular(),
                                 color = c.textPrimary
                             )
+                            val viewerPollText = syncState.lastPollMillis?.let {
+                                "Last poll: ${SimpleDateFormat("HH:mm:ss", Locale.getDefault()).format(Date(it))}"
+                            } ?: "Polling host…"
                             Text(
-                                text = "PIN: ${syncState.pin}",
+                                text = "PIN: ${syncState.pin} • $viewerPollText",
                                 style = MaterialTheme.typography.bodySmall.tabular(),
                                 color = c.textSecondary
                             )

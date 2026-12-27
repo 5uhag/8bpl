@@ -142,17 +142,17 @@ class LeagueViewModel(application: Application) : AndroidViewModel(application) 
     val syncState: StateFlow<SyncUiState> = syncManager.state
 
     init {
-        // ViewModel-scoped 3.0s auto-poll loop survives switching between PLAY, BRACKET, RANKS, and AWARDS
+        // ViewModel-scoped 2.0s auto-poll loop survives tab switches AND detects host toggling READ-ONLY live
         viewModelScope.launch {
             syncState.collect { st ->
                 if (st.role == com.suhag.poolleague.data.SyncRole.CLIENT && st.hostIp.isNotBlank()) {
                     if (viewerPollJob == null || viewerPollJob?.isActive != true) {
                         viewerPollJob = viewModelScope.launch(Dispatchers.IO) {
                             while (isActive) {
-                                delay(3000L)
+                                delay(2000L)
                                 val cur = syncState.value
                                 if (cur.role != com.suhag.poolleague.data.SyncRole.CLIENT || cur.hostIp.isBlank()) break
-                                if (cur.hostOnlyEdit && !cur.isSyncing) {
+                                if (!cur.isSyncing) {
                                     syncManager.pollHostStateOnce()
                                 }
                             }

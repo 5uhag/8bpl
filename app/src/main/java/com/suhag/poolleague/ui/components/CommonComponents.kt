@@ -889,6 +889,19 @@ fun BadgeEmblem(
 ) {
     val tier = badge.tier
     val category = badge.category
+    val rangerAccent = when (badge.id) {
+        "pr_gold_ranger" -> Color(0xFFE5B94C)
+        "pr_silver_ranger" -> Color(0xFFCBD5E1)
+        "pr_black_ranger" -> Color(0xFF6B7280)
+        "pr_green_ranger" -> Color(0xFF22C55E)
+        "pr_purple_ranger" -> Color(0xFFA855F7)
+        "pr_orange_ranger" -> Color(0xFFFB923C)
+        "pr_grey_ranger" -> Color(0xFF94A3B8)
+        "pr_red_ranger" -> Color(0xFFEF4444)
+        "pr_blue_ranger" -> Color(0xFF3B82F6)
+        "pr_white_ranger" -> Color(0xFFF5F5F5)
+        else -> null
+    }
     Canvas(modifier = modifier.size(sizeDp.dp)) {
         val w = size.width
         val h = size.height
@@ -897,7 +910,7 @@ fun BadgeEmblem(
         val r = minOf(w, h) * 0.44f
 
         val glyphColor = if (unlocked) {
-            when (tier) {
+            rangerAccent ?: when (tier) {
                 AchievementTier.MYTHIC -> Color(0xFFFFEBA8)
                 AchievementTier.EPIC -> Color(0xFFFDE68A)
                 AchievementTier.RARE -> Color(0xFFE5EDF5)
@@ -907,11 +920,13 @@ fun BadgeEmblem(
             Color(0xFF52525B)
         }
 
-        // Static subtle radial halo on unlocked MYTHIC / EPIC emblems
-        if (unlocked && (tier == AchievementTier.MYTHIC || tier == AchievementTier.EPIC)) {
+        // Static subtle radial halo on unlocked MYTHIC / EPIC emblems or color rangers
+        if (unlocked && (tier == AchievementTier.MYTHIC || tier == AchievementTier.EPIC || rangerAccent != null)) {
             drawCircle(
                 brush = Brush.radialGradient(
-                    colors = if (tier == AchievementTier.MYTHIC) {
+                    colors = if (rangerAccent != null) {
+                        listOf(rangerAccent.copy(alpha = 0.45f), Color.Transparent)
+                    } else if (tier == AchievementTier.MYTHIC) {
                         listOf(Color(0x55E5B94C), Color(0x22DC2626), Color.Transparent)
                     } else {
                         listOf(Color(0x40A855F7), Color.Transparent)

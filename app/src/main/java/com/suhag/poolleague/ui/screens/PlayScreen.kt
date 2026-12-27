@@ -265,40 +265,46 @@ private fun SetupView(
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 36.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp)
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 10.dp, bottom = 32.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         item {
-            FeltCard(
-                containerColor = c.card,
-                borderColor = c.cardBorderStrong
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(12.dp),
+                color = c.card,
+                border = BorderStroke(1.dp, c.cardBorderStrong)
             ) {
                 Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 12.dp, vertical = 12.dp),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(14.dp)
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     Image(
                         painter = painterResource(id = R.drawable.ic_pool_badge),
                         contentDescription = "8BPL",
-                        modifier = Modifier.size(62.dp)
+                        modifier = Modifier.size(38.dp)
                     )
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = "8BPL • NEW TOURNAMENT",
+                            text = "IPL-STYLE 8-BALL",
+                            style = MaterialTheme.typography.titleLarge.copy(
+                                fontFamily = com.suhag.poolleague.ui.theme.BarlowCondensedFontFamily,
+                                fontSize = 20.sp,
+                                letterSpacing = 0.9.sp
+                            ),
+                            color = c.textPrimary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            text = "Shuffled pairs • Top 4 Playoffs",
                             style = MaterialTheme.typography.labelSmall,
-                            color = primaryAccent
-                        )
-                        Spacer(Modifier.height(2.dp))
-                        Text(
-                            text = "IPL-Style 8-Ball League",
-                            style = MaterialTheme.typography.headlineSmall,
-                            color = c.textPrimary
-                        )
-                        Spacer(Modifier.height(2.dp))
-                        Text(
-                            text = "Shuffled pairs • Win = 1 pt • Top 4 Playoffs",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = c.textSecondary
+                            color = c.textSecondary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
                     IconButton(onClick = onOpenRules, modifier = Modifier.size(40.dp)) {

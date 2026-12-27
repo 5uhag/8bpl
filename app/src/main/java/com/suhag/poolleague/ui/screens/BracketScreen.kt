@@ -9,9 +9,11 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -816,133 +818,165 @@ private fun ActiveBracketView(
             Spacer(Modifier.height(4.dp))
         }
 
-        // Qualifier 1
-        item(key = "q1") {
-            PlayoffMatchCard(
-                badge = "QUALIFIER 1",
-                outcomePill = "TO FINAL",
-                outcomeColor = c.gold,
-                outcomeBg = c.goldSoft,
-                subtitle = "Seed #1 vs Seed #2 • Loser drops to Qualifier 2",
-                match = bracket.qualifier1,
-                labelA = "#1",
-                labelB = "#2",
-                nameOf = ::nameOf,
-                ballOf = ::ballOf,
-                accentColor = c.gold,
-                onPickWinner = { pid ->
-                    if (!isReadOnlyViewer) {
-                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                        onSetPlayoffWinner(PlayoffStage.QUALIFIER_1, pid)
+        // True 2-column IPL Playoff Tournament Tree (fits all 4 matches on one screen!)
+        item(key = "bracket_tree") {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(IntrinsicSize.Min)
+            ) {
+                // Left column (~56%): Q1 -> arrow -> ELIM -> arrow -> Q2
+                Column(
+                    modifier = Modifier.weight(0.56f),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    CompactTreeMatchCard(
+                        stage = "QUALIFIER 1",
+                        tag = "TO FINAL",
+                        tagColor = c.gold,
+                        tagBg = c.goldSoft,
+                        match = bracket.qualifier1,
+                        labelA = "Seed #1",
+                        labelB = "Seed #2",
+                        nameOf = ::nameOf,
+                        ballOf = ::ballOf,
+                        accent = c.gold,
+                        onPickWinner = { pid ->
+                            if (!isReadOnlyViewer) {
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                onSetPlayoffWinner(PlayoffStage.QUALIFIER_1, pid)
+                            }
+                        }
+                    )
+                    TreeDownArrow(
+                        label = "Q1 L",
+                        color = c.textMuted
+                    )
+                    CompactTreeMatchCard(
+                        stage = "ELIMINATOR",
+                        tag = if (bracket.eliminator.winnerId == null) "LOSER OUT" else "OUT",
+                        tagColor = c.danger,
+                        tagBg = c.dangerSoft,
+                        match = bracket.eliminator,
+                        labelA = "Seed #3",
+                        labelB = "Seed #4",
+                        nameOf = ::nameOf,
+                        ballOf = ::ballOf,
+                        accent = c.info,
+                        onPickWinner = { pid ->
+                            if (!isReadOnlyViewer) {
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                onSetPlayoffWinner(PlayoffStage.ELIMINATOR, pid)
+                            }
+                        }
+                    )
+                    TreeDownArrow(
+                        label = "ELIM W",
+                        color = c.win
+                    )
+                    CompactTreeMatchCard(
+                        stage = "QUALIFIER 2",
+                        tag = "TO FINAL",
+                        tagColor = c.win,
+                        tagBg = c.winSoft,
+                        match = bracket.qualifier2,
+                        labelA = "Loser Q1",
+                        labelB = "Winner Elim",
+                        nameOf = ::nameOf,
+                        ballOf = ::ballOf,
+                        accent = c.win,
+                        onPickWinner = { pid ->
+                            if (!isReadOnlyViewer) {
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                onSetPlayoffWinner(PlayoffStage.QUALIFIER_2, pid)
+                            }
+                        }
+                    )
+                }
+
+                // Right column (~44%): top elbow (Q1 -> Final top), centered GRAND FINAL, bottom elbow (Q2 -> Final bottom)
+                Column(
+                    modifier = Modifier
+                        .weight(0.44f)
+                        .fillMaxHeight(),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    val topColor = if (bracket.qualifier1.winnerId != null) c.gold else c.cardBorderStrong
+                    val botColor = if (bracket.qualifier2.winnerId != null) c.gold else c.cardBorderStrong
+                    // Top elbow: right edge of Q1 -> horizontal right -> curve down -> arrowhead into top of Grand Final
+                    Canvas(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .weight(1f)
+                    ) {
+                        val stroke = 2.dp.toPx()
+                        val startY = (size.height * 0.42f).coerceIn(18.dp.toPx(), size.height - 16.dp.toPx())
+                        val targetX = size.width * 0.56f
+                        val r = 10.dp.toPx().coerceAtMost((targetX) * 0.5f).coerceAtMost((size.height - startY) * 0.6f)
+                        val p = Path().apply {
+                            moveTo(0f, startY)
+                            lineTo(targetX - r, startY)
+                            quadraticTo(targetX, startY, targetX, startY + r)
+                            lineTo(targetX, size.height - 3.dp.toPx())
+                        }
+                        drawPath(p, topColor, style = Stroke(width = stroke, cap = StrokeCap.Round, join = StrokeJoin.Round))
+                        val arrow = Path().apply {
+                            moveTo(targetX - 5.dp.toPx(), size.height - 8.dp.toPx())
+                            lineTo(targetX, size.height - 2.dp.toPx())
+                            lineTo(targetX + 5.dp.toPx(), size.height - 8.dp.toPx())
+                        }
+                        drawPath(arrow, topColor, style = Stroke(width = stroke, cap = StrokeCap.Round, join = StrokeJoin.Round))
+                    }
+
+                    // Grand Final Card
+                    CompactTreeMatchCard(
+                        stage = "GRAND FINAL",
+                        tag = "CUP MATCH 🏆",
+                        tagColor = c.onGold,
+                        tagBg = c.gold,
+                        match = bracket.grandFinal,
+                        labelA = "Winner Q1",
+                        labelB = "Winner Q2",
+                        nameOf = ::nameOf,
+                        ballOf = ::ballOf,
+                        accent = c.gold,
+                        isFinal = true,
+                        footerText = "WINNER TAKES TROPHY",
+                        modifier = Modifier.padding(start = 10.dp),
+                        onPickWinner = { pid ->
+                            if (!isReadOnlyViewer) {
+                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                onSetPlayoffWinner(PlayoffStage.GRAND_FINAL, pid)
+                            }
+                        }
+                    )
+
+                    // Bottom elbow: right edge of Q2 -> horizontal right -> curve up -> arrowhead into bottom of Grand Final
+                    Canvas(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .weight(1f)
+                    ) {
+                        val stroke = 2.dp.toPx()
+                        val startY = (size.height * 0.58f).coerceIn(16.dp.toPx(), size.height - 18.dp.toPx())
+                        val targetX = size.width * 0.56f
+                        val r = 10.dp.toPx().coerceAtMost(targetX * 0.5f).coerceAtMost(startY * 0.6f)
+                        val p = Path().apply {
+                            moveTo(0f, startY)
+                            lineTo(targetX - r, startY)
+                            quadraticTo(targetX, startY, targetX, startY - r)
+                            lineTo(targetX, 3.dp.toPx())
+                        }
+                        drawPath(p, botColor, style = Stroke(width = stroke, cap = StrokeCap.Round, join = StrokeJoin.Round))
+                        val arrow = Path().apply {
+                            moveTo(targetX - 5.dp.toPx(), 8.dp.toPx())
+                            lineTo(targetX, 2.dp.toPx())
+                            lineTo(targetX + 5.dp.toPx(), 8.dp.toPx())
+                        }
+                        drawPath(arrow, botColor, style = Stroke(width = stroke, cap = StrokeCap.Round, join = StrokeJoin.Round))
                     }
                 }
-            )
-        }
-
-        // Visual flow badge Q1 -> Final / Q2
-        item(key = "conn_1") {
-            BracketFlowNode(
-                leftPill = "W → GRAND FINAL",
-                leftColor = c.gold,
-                leftBg = c.goldSoft,
-                rightPill = "L → QUALIFIER 2",
-                rightColor = c.info,
-                rightBg = c.infoSoft,
-                accentColor = c.gold
-            )
-        }
-
-        // Eliminator
-        item(key = "elim") {
-            PlayoffMatchCard(
-                badge = "ELIMINATOR",
-                outcomePill = if (bracket.eliminator.winnerId == null) "LOSER OUT" else "ELIMINATED",
-                outcomeColor = c.danger,
-                outcomeBg = c.dangerSoft,
-                subtitle = "Seed #3 vs Seed #4 • Winner moves to Qualifier 2",
-                match = bracket.eliminator,
-                labelA = "#3",
-                labelB = "#4",
-                nameOf = ::nameOf,
-                ballOf = ::ballOf,
-                accentColor = c.info,
-                onPickWinner = { pid ->
-                    if (!isReadOnlyViewer) {
-                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                        onSetPlayoffWinner(PlayoffStage.ELIMINATOR, pid)
-                    }
-                }
-            )
-        }
-
-        // Visual vertical bracket connector into Qualifier 2
-        item(key = "conn_2") {
-            BracketFlowNode(
-                leftPill = "W → QUALIFIER 2",
-                leftColor = c.win,
-                leftBg = c.winSoft,
-                rightPill = "L → 4TH PLACE",
-                rightColor = c.danger,
-                rightBg = c.dangerSoft,
-                accentColor = c.accent
-            )
-        }
-
-        // Qualifier 2
-        item(key = "q2") {
-            PlayoffMatchCard(
-                badge = "QUALIFIER 2",
-                outcomePill = "TO FINAL",
-                outcomeColor = c.win,
-                outcomeBg = c.winSoft,
-                subtitle = "Semi-Final • Q1 Loser vs Eliminator Winner",
-                match = bracket.qualifier2,
-                labelA = "Q1 L",
-                labelB = "ELIM W",
-                nameOf = ::nameOf,
-                ballOf = ::ballOf,
-                accentColor = c.win,
-                onPickWinner = { pid ->
-                    if (!isReadOnlyViewer) {
-                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                        onSetPlayoffWinner(PlayoffStage.QUALIFIER_2, pid)
-                    }
-                }
-            )
-        }
-
-        // Visual cup match connector
-        item(key = "conn_3") {
-            BracketFlowNode(
-                centerPill = "Q2 W → GRAND FINAL • CUP MATCH",
-                centerColor = c.gold,
-                centerBg = c.goldSoft,
-                accentColor = c.gold
-            )
-        }
-
-        // Grand Final
-        item(key = "gf") {
-            PlayoffMatchCard(
-                badge = "GRAND FINAL",
-                outcomePill = "CUP MATCH",
-                outcomeColor = c.onGold,
-                outcomeBg = c.gold,
-                subtitle = "Qualifier 1 Winner vs Qualifier 2 Winner",
-                match = bracket.grandFinal,
-                labelA = "Q1 W",
-                labelB = "Q2 W",
-                nameOf = ::nameOf,
-                ballOf = ::ballOf,
-                accentColor = c.gold,
-                isFinal = true,
-                onPickWinner = { pid ->
-                    if (!isReadOnlyViewer) {
-                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                        onSetPlayoffWinner(PlayoffStage.GRAND_FINAL, pid)
-                    }
-                }
-            )
+            }
         }
 
         // Eliminated chips (5th Eggplant, 6th / Last Poop)
@@ -1032,6 +1066,297 @@ private fun PodiumChip(
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
         )
+    }
+}
+
+@Composable
+private fun TreeDownArrow(
+    label: String,
+    color: Color
+) {
+    val c = PoolTheme.colors
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(22.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.Center
+    ) {
+        Canvas(
+            modifier = Modifier
+                .width(18.dp)
+                .fillMaxHeight()
+        ) {
+            val cx = size.width / 2f
+            val stroke = 2.dp.toPx()
+            val lineCol = c.cardBorderStrong
+            drawLine(lineCol, Offset(cx, 0f), Offset(cx, size.height - 3.dp.toPx()), strokeWidth = stroke, cap = StrokeCap.Round)
+            val arrow = Path().apply {
+                moveTo(cx - 4.dp.toPx(), size.height - 7.dp.toPx())
+                lineTo(cx, size.height - 2.dp.toPx())
+                lineTo(cx + 4.dp.toPx(), size.height - 7.dp.toPx())
+            }
+            drawPath(arrow, lineCol, style = Stroke(width = stroke, cap = StrokeCap.Round, join = StrokeJoin.Round))
+        }
+        Spacer(Modifier.width(4.dp))
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall.tabular().copy(fontSize = 11.sp),
+            color = color
+        )
+    }
+}
+
+@Composable
+private fun CompactTreeMatchCard(
+    stage: String,
+    tag: String,
+    tagColor: Color,
+    tagBg: Color,
+    match: PlayoffMatch,
+    labelA: String,
+    labelB: String,
+    nameOf: (String?) -> String,
+    ballOf: (String?) -> Int?,
+    accent: Color,
+    isFinal: Boolean = false,
+    footerText: String? = null,
+    modifier: Modifier = Modifier,
+    onPickWinner: (String) -> Unit
+) {
+    val c = PoolTheme.colors
+    Surface(
+        modifier = modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(12.dp),
+        color = if (isFinal) c.cardRaised else c.card,
+        border = BorderStroke(
+            width = if (isFinal) 1.6.dp else 1.dp,
+            color = when {
+                isFinal -> c.gold
+                match.winnerId != null -> c.cardBorderStrong
+                else -> c.cardBorder
+            }
+        )
+    ) {
+        Column(
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 9.dp),
+            verticalArrangement = Arrangement.spacedBy(5.dp)
+        ) {
+            // Stage header
+            if (isFinal) {
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(3.dp)
+                ) {
+                    Text(
+                        text = stage,
+                        style = MaterialTheme.typography.titleLarge.copy(
+                            fontFamily = BarlowCondensedFontFamily,
+                            fontSize = 16.sp,
+                            letterSpacing = 0.8.sp
+                        ),
+                        color = c.gold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    StatusBadge(
+                        text = tag,
+                        textColor = tagColor,
+                        bgColor = tagBg
+                    )
+                }
+            } else {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Text(
+                        text = stage,
+                        style = MaterialTheme.typography.titleLarge.copy(
+                            fontFamily = BarlowCondensedFontFamily,
+                            fontSize = 15.sp,
+                            letterSpacing = 0.7.sp
+                        ),
+                        color = if (match.winnerId != null) accent else c.textPrimary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false)
+                    )
+                    Spacer(Modifier.width(4.dp))
+                    StatusBadge(
+                        text = tag,
+                        textColor = tagColor,
+                        bgColor = tagBg
+                    )
+                }
+            }
+
+            // Player A tile
+            CompactTreePlayerRow(
+                sublabel = labelA,
+                playerName = nameOf(match.playerAId),
+                ballNumber = ballOf(match.playerAId),
+                enabled = match.isReady && match.playerAId != null,
+                isWinner = match.winnerId != null && match.winnerId == match.playerAId,
+                isLoser = match.winnerId != null && match.winnerId != match.playerAId,
+                onClick = { match.playerAId?.let(onPickWinner) }
+            )
+
+            // Player B tile
+            CompactTreePlayerRow(
+                sublabel = labelB,
+                playerName = nameOf(match.playerBId),
+                ballNumber = ballOf(match.playerBId),
+                enabled = match.isReady && match.playerBId != null,
+                isWinner = match.winnerId != null && match.winnerId == match.playerBId,
+                isLoser = match.winnerId != null && match.winnerId != match.playerBId,
+                onClick = { match.playerBId?.let(onPickWinner) }
+            )
+
+            footerText?.let { ft ->
+                Text(
+                    text = ft,
+                    style = MaterialTheme.typography.labelSmall.copy(
+                        fontSize = 11.sp,
+                        letterSpacing = 0.3.sp,
+                        fontWeight = FontWeight.Bold
+                    ),
+                    color = c.gold,
+                    textAlign = TextAlign.Center,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 2.dp)
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun CompactTreePlayerRow(
+    sublabel: String,
+    playerName: String,
+    ballNumber: Int?,
+    enabled: Boolean,
+    isWinner: Boolean,
+    isLoser: Boolean,
+    onClick: () -> Unit
+) {
+    val c = PoolTheme.colors
+    val isTbd = playerName == "TBD"
+    if (isTbd && !enabled) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(6.dp))
+                .background(c.inputBg.copy(alpha = 0.35f))
+                .padding(horizontal = 8.dp, vertical = 7.dp),
+            contentAlignment = Alignment.CenterStart
+        ) {
+            Canvas(modifier = Modifier.matchParentSize()) {
+                drawRoundRect(
+                    color = c.cardBorderStrong,
+                    cornerRadius = CornerRadius(6.dp.toPx(), 6.dp.toPx()),
+                    style = Stroke(
+                        width = 1.dp.toPx(),
+                        pathEffect = PathEffect.dashPathEffect(floatArrayOf(8f, 6f), 0f)
+                    )
+                )
+            }
+            Column {
+                Text(
+                    text = sublabel,
+                    style = MaterialTheme.typography.labelSmall.tabular().copy(fontSize = 11.sp),
+                    color = c.textMuted,
+                    maxLines = 1
+                )
+                Text(
+                    text = "TBD",
+                    style = MaterialTheme.typography.titleMedium.copy(
+                        fontFamily = BarlowCondensedFontFamily,
+                        fontSize = 15.sp,
+                        letterSpacing = 0.6.sp
+                    ),
+                    color = c.textMuted,
+                    maxLines = 1
+                )
+            }
+        }
+    } else {
+        Surface(
+            modifier = Modifier.fillMaxWidth(),
+            enabled = enabled,
+            shape = RoundedCornerShape(6.dp),
+            color = when {
+                isWinner -> c.goldSoft
+                isLoser -> c.inputBg.copy(alpha = 0.45f)
+                else -> c.inputBg
+            },
+            border = BorderStroke(
+                width = if (isWinner) 1.4.dp else 1.dp,
+                color = when {
+                    isWinner -> c.gold
+                    isLoser -> c.hairline
+                    else -> c.cardBorder
+                }
+            ),
+            onClick = onClick
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 6.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(5.dp)
+            ) {
+                ballNumber?.let { PoolBallAvatar(ballNumber = it, sizeDp = 17) }
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = playerName,
+                        style = MaterialTheme.typography.titleMedium.copy(
+                            fontFamily = BarlowCondensedFontFamily,
+                            fontSize = 16.sp,
+                            letterSpacing = 0.5.sp
+                        ),
+                        color = when {
+                            isWinner -> c.textPrimary
+                            isLoser -> c.textMuted
+                            else -> c.textPrimary
+                        },
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                        text = sublabel,
+                        style = MaterialTheme.typography.labelSmall.tabular().copy(fontSize = 11.sp),
+                        color = if (isWinner) c.gold else c.textMuted,
+                        maxLines = 1
+                    )
+                }
+                if (isWinner) {
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(4.dp))
+                            .background(c.gold)
+                            .padding(horizontal = 4.dp, vertical = 2.dp)
+                    ) {
+                        Text(
+                            text = "WIN",
+                            style = MaterialTheme.typography.labelSmall.copy(
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Bold,
+                                letterSpacing = 0.2.sp
+                            ),
+                            color = c.onGold
+                        )
+                    }
+                }
+            }
+        }
     }
 }
 
