@@ -294,7 +294,16 @@ enum class AchievementCategory(val label: String) {
     SUBWAY_SURFERS("SS"),
     LUDO_KING("LUDO"),
     MARVEL("MVL"),
-    DC("DC")
+    DC("DC"),
+    BEN_10("BEN10"),
+    POWER_RANGERS("PR")
+}
+
+enum class AchievementTier(val label: String, val sortRank: Int) {
+    COMMON("COMMON", 0),
+    RARE("RARE", 1),
+    EPIC("EPIC", 2),
+    MYTHIC("MYTHIC", 3)
 }
 
 enum class AchievementType(val label: String) {
@@ -307,7 +316,8 @@ data class AchievementDef(
     val title: String,
     val category: AchievementCategory,
     val type: AchievementType,
-    val description: String
+    val description: String,
+    val tier: AchievementTier = AchievementTier.COMMON
 )
 
 @Serializable

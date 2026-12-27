@@ -16,6 +16,8 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -38,6 +40,7 @@ import androidx.compose.material.icons.outlined.Palette
 import androidx.compose.material.icons.outlined.RestartAlt
 import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material.icons.outlined.SwapHoriz
+import androidx.compose.material.icons.outlined.WorkspacePremium
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -76,12 +79,17 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.foundation.layout.PaddingValues
+import com.suhag.poolleague.data.AchievementDef
+import com.suhag.poolleague.data.AchievementType
+import com.suhag.poolleague.data.AchievementUnlock
+import com.suhag.poolleague.data.AchievementsEngine
 import com.suhag.poolleague.data.H2HComparison
 import com.suhag.poolleague.data.PairStat
 import com.suhag.poolleague.data.PlayerAchievementSummary
 import com.suhag.poolleague.data.PlayerChemistry
 import com.suhag.poolleague.data.TamperLockSettings
 import com.suhag.poolleague.data.ThemeMode
+import com.suhag.poolleague.ui.theme.BarlowCondensedFontFamily
 import com.suhag.poolleague.ui.theme.PoolLeagueTheme
 import com.suhag.poolleague.ui.theme.PoolTheme
 import com.suhag.poolleague.ui.theme.tabular
@@ -147,7 +155,7 @@ fun StreakBadge(
  * - Rivalry Section (Best Duo, Favorite Victim, True Nemesis)
  * - Compact Full H2H & Partners breakdown
  */
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun PlayerChemistrySheet(
     chemistry: PlayerChemistry,
@@ -160,6 +168,7 @@ fun PlayerChemistrySheet(
     isReadOnly: Boolean = false,
     isLocked: Boolean = false,
     achievementSummary: PlayerAchievementSummary? = null,
+    unlockedBadges: List<Pair<AchievementDef, AchievementUnlock>> = emptyList(),
     onUpdateBackground: ((playerName: String, theme: String, imagePath: String?) -> Unit)? = null,
     onShareCareerCard: (() -> Unit)? = null,
     onTransferStatus: ((playerName: String, toOverseas: Boolean) -> Unit)? = null,
@@ -501,6 +510,152 @@ fun PlayerChemistrySheet(
                         chemistry.opponentBreakdown.forEachIndexed { idx, ps ->
                             H2HRow(ps, overseasByKey)
                             if (idx < chemistry.opponentBreakdown.lastIndex) SubtleDivider(Modifier.padding(vertical = 8.dp))
+                        }
+                    }
+                }
+            }
+
+            // Prestige Unlocked Badges Showcase inside Player Career Card (respects glass styling)
+            if (unlockedBadges.isNotEmpty()) {
+                var showAllBadges by remember(chemistry.playerName) { mutableStateOf(false) }
+                val totalCatalog = AchievementsEngine.ALL_ACHIEVEMENTS.size
+                val showcaseBadges = unlockedBadges.take(3)
+                val gridBadgesAll = unlockedBadges.drop(3)
+                val visibleGrid = if (showAllBadges || gridBadgesAll.size <= 9) gridBadgesAll else gridBadgesAll.take(9)
+
+                SectionHeader("Unlocked Badges (${unlockedBadges.size} / $totalCatalog)")
+
+                // Top "Hardest Badges" Showcase Row (up to 3 bulky crest cards)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    showcaseBadges.forEach { (def, unlock) ->
+                        val tColor = tierBadgeColor(def.tier)
+                        Column(
+                            modifier = Modifier
+                                .weight(1f)
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(if (hasCustomBg) glassFill else c.cardRaised)
+                                .border(
+                                    width = if (def.tier.sortRank >= 2) 1.4.dp else 1.dp,
+                                    color = tColor.copy(alpha = if (hasCustomBg) 0.78f else 0.6f),
+                                    shape = RoundedCornerShape(10.dp)
+                                )
+                                .padding(horizontal = 6.dp, vertical = 10.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            BadgeEmblem(
+                                badge = def,
+                                unlocked = true,
+                                sizeDp = 48
+                            )
+                            Text(
+                                text = if (unlock.count > 1) "${def.title} ×${unlock.count}" else def.title,
+                                style = MaterialTheme.typography.labelMedium.copy(
+                                    fontFamily = BarlowCondensedFontFamily,
+                                    fontSize = 13.sp,
+                                    letterSpacing = 0.5.sp
+                                ),
+                                color = c.textPrimary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                textAlign = TextAlign.Center
+                            )
+                            Text(
+                                text = def.tier.label,
+                                style = MaterialTheme.typography.labelSmall.copy(
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.Bold
+                                ),
+                                color = tColor,
+                                maxLines = 1
+                            )
+                        }
+                    }
+                    repeat((3 - showcaseBadges.size).coerceAtLeast(0)) {
+                        Spacer(Modifier.weight(1f))
+                    }
+                }
+
+                // 3-Column Visual Badge Grid below
+                if (visibleGrid.isNotEmpty()) {
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = if (hasCustomBg) glassFill else c.inputBg,
+                        border = BorderStroke(1.dp, if (hasCustomBg) glassBorder else c.cardBorder)
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(10.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            visibleGrid.chunked(3).forEach { rowItems ->
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    rowItems.forEach { (def, unlock) ->
+                                        val tColor = tierBadgeColor(def.tier)
+                                        Column(
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .clip(RoundedCornerShape(8.dp))
+                                                .background(if (hasCustomBg) Color(0x30141414) else c.cardRaised)
+                                                .border(
+                                                    1.dp,
+                                                    if (hasCustomBg) glassBorder else c.cardBorder,
+                                                    RoundedCornerShape(8.dp)
+                                                )
+                                                .padding(horizontal = 4.dp, vertical = 8.dp),
+                                            horizontalAlignment = Alignment.CenterHorizontally,
+                                            verticalArrangement = Arrangement.spacedBy(3.dp)
+                                        ) {
+                                            BadgeEmblem(
+                                                badge = def,
+                                                unlocked = true,
+                                                sizeDp = 38
+                                            )
+                                            Text(
+                                                text = if (unlock.count > 1) "${def.title} ×${unlock.count}" else def.title,
+                                                style = MaterialTheme.typography.labelSmall.copy(
+                                                    fontFamily = BarlowCondensedFontFamily,
+                                                    fontSize = 12.sp,
+                                                    letterSpacing = 0.4.sp
+                                                ),
+                                                color = c.textPrimary,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                                textAlign = TextAlign.Center
+                                            )
+                                            Text(
+                                                text = def.category.label,
+                                                style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp),
+                                                color = tColor.copy(alpha = 0.9f),
+                                                maxLines = 1
+                                            )
+                                        }
+                                    }
+                                    repeat((3 - rowItems.size).coerceAtLeast(0)) {
+                                        Spacer(Modifier.weight(1f))
+                                    }
+                                }
+                            }
+                            if (gridBadgesAll.size > 9) {
+                                TextButton(
+                                    onClick = { showAllBadges = !showAllBadges },
+                                    contentPadding = PaddingValues(horizontal = 4.dp, vertical = 0.dp),
+                                    modifier = Modifier
+                                        .align(Alignment.CenterHorizontally)
+                                        .height(34.dp)
+                                ) {
+                                    Text(
+                                        text = if (showAllBadges) "SHOW LESS" else "SHOW ALL (${unlockedBadges.size})",
+                                        style = MaterialTheme.typography.labelSmall.tabular(),
+                                        color = c.gold
+                                    )
+                                }
+                            }
                         }
                     }
                 }

@@ -102,8 +102,8 @@ private val DarkPoolPalette = PoolPalette(
     bucket = Color(0xFF8AA4B8),
 
     textPrimary = Color(0xFFF5F5F5),
-    textSecondary = Color(0xFFA3A3A3),
-    textMuted = Color(0xFF808080),
+    textSecondary = Color(0xFF9CA3AF),
+    textMuted = Color(0xFF6B7280),
 
     win = Color(0xFFE5B94C),
     winSoft = Color(0xFF1C1912),
@@ -172,51 +172,59 @@ object PoolTheme {
 
 private fun typographyFor(p: PoolPalette): Typography = Typography(
     displaySmall = TextStyle(
-        fontFamily = FontFamily.SansSerif,
+        fontFamily = BarlowCondensedFontFamily,
         fontWeight = FontWeight.Bold,
-        fontSize = 26.sp,
-        lineHeight = 30.sp,
-        letterSpacing = (-0.4).sp,
+        fontSize = 30.sp,
+        lineHeight = 32.sp,
+        letterSpacing = 1.0.sp,
         color = p.textPrimary
     ),
     headlineSmall = TextStyle(
-        fontFamily = FontFamily.SansSerif,
+        fontFamily = BarlowCondensedFontFamily,
+        fontWeight = FontWeight.Bold,
+        fontSize = 24.sp,
+        lineHeight = 26.sp,
+        letterSpacing = 0.9.sp,
+        color = p.textPrimary
+    ),
+    titleLarge = TextStyle(
+        fontFamily = BarlowCondensedFontFamily,
         fontWeight = FontWeight.Bold,
         fontSize = 20.sp,
         lineHeight = 24.sp,
-        letterSpacing = (-0.2).sp,
+        letterSpacing = 0.6.sp,
         color = p.textPrimary
     ),
     titleMedium = TextStyle(
-        fontFamily = FontFamily.SansSerif,
+        fontFamily = PlusJakartaSansFontFamily,
         fontWeight = FontWeight.SemiBold,
         fontSize = 15.sp,
         lineHeight = 20.sp,
         color = p.textPrimary
     ),
     bodyMedium = TextStyle(
-        fontFamily = FontFamily.SansSerif,
+        fontFamily = PlusJakartaSansFontFamily,
         fontWeight = FontWeight.Normal,
         fontSize = 14.sp,
         lineHeight = 20.sp,
         color = p.textPrimary
     ),
     bodySmall = TextStyle(
-        fontFamily = FontFamily.SansSerif,
+        fontFamily = PlusJakartaSansFontFamily,
         fontWeight = FontWeight.Normal,
         fontSize = 12.sp,
         lineHeight = 16.sp,
         color = p.textSecondary
     ),
     labelLarge = TextStyle(
-        fontFamily = FontFamily.SansSerif,
+        fontFamily = PlusJakartaSansFontFamily,
         fontWeight = FontWeight.SemiBold,
         fontSize = 13.sp,
         lineHeight = 16.sp,
         letterSpacing = 0.4.sp
     ),
     labelMedium = TextStyle(
-        fontFamily = FontFamily.SansSerif,
+        fontFamily = PlusJakartaSansFontFamily,
         fontWeight = FontWeight.SemiBold,
         fontSize = 11.sp,
         lineHeight = 14.sp,
@@ -224,7 +232,7 @@ private fun typographyFor(p: PoolPalette): Typography = Typography(
         color = p.textSecondary
     ),
     labelSmall = TextStyle(
-        fontFamily = FontFamily.SansSerif,
+        fontFamily = PlusJakartaSansFontFamily,
         fontWeight = FontWeight.SemiBold,
         fontSize = 11.sp,
         lineHeight = 14.sp,
@@ -233,7 +241,7 @@ private fun typographyFor(p: PoolPalette): Typography = Typography(
     )
 )
 
-fun TextStyle.tabular(): TextStyle = copy(fontFeatureSettings = "tnum")
+// Note: `tabular()` lives in Type.kt (JetBrains Mono + `fontFeatureSettings = "tnum"`)
 
 @Composable
 fun PoolLeagueTheme(
