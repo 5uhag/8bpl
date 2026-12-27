@@ -1160,6 +1160,55 @@ fun RulesReferenceSheet(onDismiss: () -> Unit) {
                     }
                 }
             }
+
+            // Match & Shot Tags guide (exact definitions from QUICK_MATCH_TAGS)
+            val tagMeanings = listOf(
+                "BREAK & RUN" to "Pocketed a ball on the break and cleared your group + 8-ball in one unbroken visit.",
+                "8-BALL FOUL" to "Scratched, jumped off, or illegally potted the 8-ball to lose the frame instantly.",
+                "COMBO" to "Used one object ball to knock another target ball cleanly into a called pocket.",
+                "BANK SHOT" to "Bounced your object ball off one or more rails before dropping it into the called pocket.",
+                "REVERSE SWEEP" to "Stole a win after trailing badly (e.g., opponent down to the 8-ball while you cleared).",
+                "CLUTCH" to "Drained a high-pressure decisive shot or won a nail-biter finish.",
+                "CLEAN SHEET" to "Dominant win with zero fouls/scratches and minimal chances given away.",
+                "SNOOKERED" to "Left trapped behind opponent balls with no direct line to a legal shot."
+            )
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(12.dp),
+                color = c.inputBg,
+                border = BorderStroke(1.dp, c.goldBorder.copy(alpha = 0.55f))
+            ) {
+                Column(
+                    modifier = Modifier.padding(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Text(
+                        text = "Match & Shot Tags",
+                        style = MaterialTheme.typography.titleMedium.copy(fontSize = 14.sp),
+                        color = c.gold
+                    )
+                    Text(
+                        text = "Tap + TAGS on any round card to mark iconic moments. Attributed tags show up in Match History, Player Career Cards, and automatically unlock AUTO badges.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = c.textSecondary
+                    )
+                    SubtleDivider()
+                    tagMeanings.forEach { (tag, meaning) ->
+                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Text(
+                                text = tag,
+                                style = MaterialTheme.typography.labelSmall.tabular(),
+                                color = c.gold
+                            )
+                            Text(
+                                text = meaning,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = c.textSecondary
+                            )
+                        }
+                    }
+                }
+            }
         }
     }
 }

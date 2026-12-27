@@ -29,6 +29,7 @@ import java.net.ServerSocket
 import java.net.Socket
 import java.net.SocketTimeoutException
 import java.net.URL
+import java.util.concurrent.ConcurrentHashMap
 import kotlin.random.Random
 
 enum class SyncRole {
@@ -46,6 +47,7 @@ data class SyncUiState(
     val isSyncing: Boolean = false,
     val statusText: String = "Offline",
     val lastSyncedMillis: Long? = null,
+    val lastPollMillis: Long? = null,
     val errorText: String? = null,
     val hostOnlyEdit: Boolean = false
 ) {
@@ -87,16 +89,32 @@ class SyncManager(
     private var serverSocket: ServerSocket? = null
     private var serverJob: Job? = null
     private var beaconJob: Job? = null
-    private val seenClients = mutableSetOf<String>()
+    private val seenClients: MutableSet<String> = ConcurrentHashMap.newKeySet()
 
     fun setHostOnlyEdit(enabled: Boolean) {
-        _state.update { it.copy(hostOnlyEdit = enabled) }
+        _state.update {
+            it.copy(
+                hostOnlyEdit = enabled,
+                statusText = if (it.role == SyncRole.HOST) {
+                    if (enabled) "LISTENING • Read-Only Viewers" else "LISTENING on ${it.hostIp}:${it.port}"
+                } else {
+                    it.statusText
+                }
+            )
+        }
     }
 
     fun startHosting() {
+        val preserveHostOnly = _state.value.hostOnlyEdit
         stop()
         val pin = Random.nextInt(1000, 10000).toString()
-        val localIp = detectLocalIpv4() ?: "127.0.0.1"
+        val detectedIp = detectLocalIpv4()
+        val localIp = detectedIp ?: "127.0.0.1"
+        val noLanError = if (detectedIp == null) {
+            "No active Wi-Fi or Hotspot IPv4 found. Turn on Hotspot/Wi-Fi and tap HOST again."
+        } else {
+            null
+        }
 
         val socket = try {
             ServerSocket().apply {
@@ -125,7 +143,7 @@ class SyncManager(
         }
         serverSocket = socket
         val boundPort = socket.localPort
-        Log.i(TAG, "Hosting 8BPL Sync on 0.0.0.0:$boundPort (advertised $localIp:$boundPort, PIN=$pin)")
+        Log.i(TAG, "Hosting 8BPL Sync on 0.0.0.0:$boundPort (advertised $localIp:$boundPort, PIN=$pin, hostOnly=$preserveHostOnly)")
         seenClients.clear()
 
         _state.value = SyncUiState(
@@ -134,20 +152,29 @@ class SyncManager(
             hostIp = localIp,
             port = boundPort,
             connectedPeers = 0,
-            statusText = "Hosting • Waiting for peer",
-            errorText = null,
-            hostOnlyEdit = _state.value.hostOnlyEdit
+            statusText = "LISTENING on $localIp:$boundPort",
+            errorText = noLanError,
+            hostOnlyEdit = preserveHostOnly
         )
 
-        // HTTP accept loop
+        // HTTP accept loop (surfaces unexpected bind/accept errors instead of dying silently)
         serverJob = scope.launch(Dispatchers.IO) {
             while (isActive && !socket.isClosed) {
                 try {
                     val client = socket.accept()
                     launch(Dispatchers.IO) {
-                        handleClientSocket(client, expectedPin = pin)
+                        try {
+                            handleClientSocket(client, expectedPin = pin)
+                        } catch (ce: Exception) {
+                            Log.w(TAG, "Client socket error: ${ce.message}", ce)
+                        }
                     }
-                } catch (_: Exception) {
+                } catch (ae: Exception) {
+                    if (isActive && !socket.isClosed) {
+                        val msg = "${ae::class.java.simpleName}: ${ae.message ?: "Accept error"}"
+                        Log.e(TAG, "Host accept loop stopped unexpectedly: $msg", ae)
+                        _state.update { it.copy(errorText = msg, statusText = "Host stopped") }
+                    }
                     break
                 }
             }
@@ -207,7 +234,8 @@ class SyncManager(
             val requestLine = lines.firstOrNull().orEmpty()
             val parts = requestLine.split(" ")
             val method = parts.getOrNull(0).orEmpty()
-            val path = parts.getOrNull(1).orEmpty()
+            val rawPath = parts.getOrNull(1).orEmpty()
+            val path = rawPath.substringBefore('?').trimEnd('/').ifEmpty { "/" }
 
             val headers = mutableMapOf<String, String>()
             lines.drop(1).forEach { line ->
@@ -224,13 +252,14 @@ class SyncManager(
             }
 
             val peerAddr = s.inetAddress?.hostAddress ?: "peer"
-            if (seenClients.add(peerAddr)) {
-                _state.update {
-                    it.copy(
-                        connectedPeers = seenClients.size,
-                        statusText = "Connected • ${seenClients.size} peer(s)"
-                    )
-                }
+            val nowMs = System.currentTimeMillis()
+            seenClients.add(peerAddr)
+            _state.update {
+                it.copy(
+                    connectedPeers = seenClients.size,
+                    lastPollMillis = nowMs,
+                    statusText = "LISTENING • ${seenClients.size} viewer(s)"
+                )
             }
 
             when {
@@ -479,18 +508,20 @@ class SyncManager(
 
         result.onSuccess { (remote, hostOnlyHdr) ->
             val isHostOnly = hostOnlyHdr || remote.hostOnlyEdit
+            val nowMs = System.currentTimeMillis()
             _state.update {
                 it.copy(
                     hostOnlyEdit = isHostOnly,
-                    lastSyncedMillis = System.currentTimeMillis(),
-                    statusText = if (isHostOnly) "Read-Only • Live" else "Connected • Live",
+                    lastSyncedMillis = nowMs,
+                    lastPollMillis = nowMs,
+                    statusText = if (isHostOnly) "READ-ONLY LIVE • 2s poll" else "Connected • Live",
                     errorText = null
                 )
             }
-            val local = getLocalData()
-            val applied = if (isHostOnly) {
+            if (isHostOnly) {
+                val local = getLocalData()
                 val localBgPathByKey = local.roster.associate { it.name.trim().lowercase() to it.careerBgImagePath }
-                remote.copy(
+                val applied = remote.copy(
                     roster = remote.roster.map { rp ->
                         val k = rp.name.trim().lowercase()
                         rp.copy(careerBgImagePath = localBgPathByKey[k])
@@ -500,11 +531,9 @@ class SyncManager(
                     hasSeenOnboarding = local.hasSeenOnboarding,
                     viewerPredictions = local.viewerPredictions
                 )
-            } else {
-                reconcileAppData(local, remote)
-            }
-            withContext(Dispatchers.Main) {
-                onDataReconciled(applied, "Live scorecard updated", false)
+                withContext(Dispatchers.Main) {
+                    onDataReconciled(applied, "Live scorecard updated", false)
+                }
             }
         }.onFailure { err ->
             val reason = when (err) {
