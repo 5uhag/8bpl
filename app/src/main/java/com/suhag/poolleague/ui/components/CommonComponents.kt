@@ -673,7 +673,7 @@ fun MetallicTrophyIcon(
  * - 1st: Custom metallic Gold Trophy Canvas icon
  * - 2nd: Custom metallic Silver Trophy Canvas icon
  * - 3rd: Custom metallic Bronze Trophy Canvas icon
- * - 4th: 🪣
+ * - 4th: 🍭
  * - 5th: 🍆
  * - 6th+ (or last in 6+): 💩
  */
@@ -692,7 +692,7 @@ fun RankRewardBadge(
             modifier = modifier
         )
         rank == 4 -> Text(
-            text = "🪣",
+            text = "🍭",
             fontSize = (sizeDp - 2).sp,
             lineHeight = sizeDp.sp,
             modifier = modifier
@@ -763,7 +763,7 @@ fun EarnedAwardsRow(
 
 /**
  * Clean, aligned horizontal Trophy Strip row underneath All-Time Hall of Fame cards
- * and inside the Player Career bottom sheet (e.g. Gold 2  Silver 1  Bronze 0  🪣 1  💩 0).
+ * and inside the Player Career bottom sheet (e.g. Gold 2  Silver 1  Bronze 0  🍭 1  💩 0).
  */
 @Composable
 fun CompactTrophyStrip(

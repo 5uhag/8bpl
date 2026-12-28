@@ -288,7 +288,7 @@ object ShareCardGenerator {
             if (row.showRankBadge) {
                 when {
                     row.rank in 1..3 -> drawCanvasTrophy(canvas, badgeX, cy, 22f, row.rank)
-                    row.rank == 4 -> canvas.drawText("🪣", badgeX, cy + 13f, emojiPaint)
+                    row.rank == 4 -> canvas.drawText("🍭", badgeX, cy + 13f, emojiPaint)
                     row.rank == 5 -> canvas.drawText("🍆", badgeX, cy + 13f, emojiPaint)
                     row.rank >= 6 -> canvas.drawText("💩", badgeX, cy + 13f, emojiPaint)
                 }

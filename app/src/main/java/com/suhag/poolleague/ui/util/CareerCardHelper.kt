@@ -500,7 +500,7 @@ object CareerCardHelper {
             canvas.drawText("$count", x, baselineY, countPaint)
             x += countPaint.measureText("$count") + 28f
         }
-        listOf("🪣" to awards.bucketCount, "🍆" to awards.eggplantCount, "💩" to awards.lastCount).forEach { (emoji, count) ->
+        listOf("🍭" to awards.bucketCount, "🍆" to awards.eggplantCount, "💩" to awards.lastCount).forEach { (emoji, count) ->
             canvas.drawText(emoji, x, baselineY + 2f, emojiPaint)
             x += 38f
             canvas.drawText("$count", x, baselineY, countPaint)
