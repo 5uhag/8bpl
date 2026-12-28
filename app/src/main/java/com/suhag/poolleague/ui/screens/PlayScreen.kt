@@ -91,6 +91,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import com.suhag.poolleague.R
 import com.suhag.poolleague.data.NEGATIVE_MATCH_TAGS
+import com.suhag.poolleague.data.PlayMode
 import com.suhag.poolleague.data.Player
 import com.suhag.poolleague.data.QUICK_MATCH_TAGS
 import com.suhag.poolleague.data.RosterPlayer
@@ -163,7 +164,16 @@ fun PlayScreen(
     onGoToBracket: () -> Unit,
     onStartPlayoffs: () -> Unit,
     onArchiveTournament: (Boolean) -> Unit,
-    onDiscardTournament: () -> Unit
+    onDiscardTournament: () -> Unit,
+    playMode: PlayMode = PlayMode.IPL_LEAGUE,
+    onSelectPlayMode: (PlayMode) -> Unit = {},
+    jackpotNames: List<String> = listOf("", "", "", ""),
+    jackpotBalls: List<Int> = listOf(1, 2, 3, 4),
+    jackpotCycles: Int = 3,
+    onUpdateJackpotName: (Int, String) -> Unit = { _, _ -> },
+    onUpdateJackpotBall: (Int, Int) -> Unit = { _, _ -> },
+    onUpdateJackpotCycles: (Int) -> Unit = {},
+    onStartJackpot: () -> Unit = {}
 ) {
     if (activeTournament == null) {
         SetupView(
@@ -171,6 +181,15 @@ fun PlayScreen(
             roster = roster,
             overseasByKey = overseasByKey,
             defendingChampionName = defendingChampionName,
+            playMode = playMode,
+            onSelectPlayMode = onSelectPlayMode,
+            jackpotNames = jackpotNames,
+            jackpotBalls = jackpotBalls,
+            jackpotCycles = jackpotCycles,
+            onUpdateJackpotName = onUpdateJackpotName,
+            onUpdateJackpotBall = onUpdateJackpotBall,
+            onUpdateJackpotCycles = onUpdateJackpotCycles,
+            onStartJackpot = onStartJackpot,
             onSelectPlayerCount = onSelectPlayerCount,
             onUpdateDraftName = onUpdateDraftName,
             onUpdateDraftBall = onUpdateDraftBall,
@@ -224,6 +243,15 @@ private fun SetupView(
     roster: List<RosterPlayer>,
     overseasByKey: Map<String, Boolean>,
     defendingChampionName: String?,
+    playMode: PlayMode = PlayMode.IPL_LEAGUE,
+    onSelectPlayMode: (PlayMode) -> Unit = {},
+    jackpotNames: List<String> = listOf("", "", "", ""),
+    jackpotBalls: List<Int> = listOf(1, 2, 3, 4),
+    jackpotCycles: Int = 3,
+    onUpdateJackpotName: (Int, String) -> Unit = { _, _ -> },
+    onUpdateJackpotBall: (Int, Int) -> Unit = { _, _ -> },
+    onUpdateJackpotCycles: (Int) -> Unit = {},
+    onStartJackpot: () -> Unit = {},
     onSelectPlayerCount: (Int) -> Unit,
     onUpdateDraftName: (Int, String) -> Unit,
     onUpdateDraftBall: (Int, Int) -> Unit,
@@ -240,6 +268,10 @@ private fun SetupView(
     val primaryAccent = c.accent
     var ballPickerIndex by remember { mutableStateOf<Int?>(null) }
     var playerPickerIndex by remember { mutableStateOf<Int?>(null) }
+    var jackpotBallPickerIndex by remember { mutableStateOf<Int?>(null) }
+    var jackpotPlayerPickerIndex by remember { mutableStateOf<Int?>(null) }
+    val isJackpot = playMode == PlayMode.JACKPOT_PTS
+    val jackpotReady = jackpotNames.size == 4 && jackpotNames.all { it.isNotBlank() }
 
     // Resolve preview default ball for each setup slot (1..7 then 9..15) so balls never collide
     val resolvedDraftBalls = remember(draft.playerNames.size, draft.playerBalls) {
@@ -319,6 +351,249 @@ private fun SetupView(
             }
         }
 
+        // Sleek 2-option Mode Switcher Pill directly underneath the top banner
+        item(key = "mode_switcher") {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(c.card)
+                    .border(1.dp, c.cardBorder, RoundedCornerShape(12.dp))
+                    .padding(4.dp),
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                listOf(
+                    PlayMode.IPL_LEAGUE to "IPL LEAGUE",
+                    PlayMode.JACKPOT_PTS to "JACKPOT PTS"
+                ).forEach { (mode, label) ->
+                    val selected = playMode == mode
+                    val bg by animateColorAsState(
+                        if (selected) c.gold else Color.Transparent,
+                        tween(180),
+                        label = "modePillBg"
+                    )
+                    Surface(
+                        modifier = Modifier.weight(1f),
+                        shape = RoundedCornerShape(8.dp),
+                        color = bg,
+                        onClick = {
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            onSelectPlayMode(mode)
+                        }
+                    ) {
+                        Box(
+                            modifier = Modifier.padding(vertical = 10.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = label,
+                                style = MaterialTheme.typography.labelLarge.copy(
+                                    fontFamily = com.suhag.poolleague.ui.theme.BarlowCondensedFontFamily,
+                                    fontSize = 15.sp,
+                                    letterSpacing = 0.8.sp,
+                                    fontWeight = FontWeight.Bold
+                                ),
+                                color = if (selected) c.onGold else c.textSecondary,
+                                maxLines = 1
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        if (isJackpot) {
+            // Jackpot 4-Player Free-For-All Setup (strictly capped at 4 slots, NO 4/5/6 selector)
+            item(key = "jp_players") {
+                FeltCard {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "PLAYERS (4)",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = c.gold
+                        )
+                        StatusBadge("FREE-FOR-ALL", textColor = c.gold, bgColor = c.goldSoft)
+                    }
+                    Spacer(Modifier.height(12.dp))
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        (0 until 4).forEach { idx ->
+                            val name = jackpotNames.getOrElse(idx) { "" }
+                            val ball = jackpotBalls.getOrElse(idx) { idx + 1 }
+                            val isFilled = name.isNotBlank()
+                            val isOverseas = isFilled && overseasByKey[name.trim().lowercase()] == true
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .clip(CircleShape)
+                                        .clickable {
+                                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                            jackpotBallPickerIndex = idx
+                                        }
+                                        .padding(2.dp)
+                                ) {
+                                    PoolBallAvatar(ballNumber = ball, sizeDp = 30)
+                                }
+                                Surface(
+                                    modifier = Modifier.weight(1f),
+                                    shape = RoundedCornerShape(8.dp),
+                                    color = if (isFilled) c.inputBg else c.inputBg.copy(alpha = 0.7f),
+                                    border = BorderStroke(
+                                        1.dp,
+                                        if (idx == 0 && isFilled) c.gold.copy(alpha = 0.7f)
+                                        else if (isFilled) c.cardBorderStrong
+                                        else c.cardBorder
+                                    ),
+                                    onClick = {
+                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        jackpotPlayerPickerIndex = idx
+                                    }
+                                ) {
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(horizontal = 12.dp, vertical = 12.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.SpaceBetween
+                                    ) {
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                            modifier = Modifier.weight(1f)
+                                        ) {
+                                            Text(
+                                                text = if (isFilled) formatPlayerName(name, isOverseas) else "Tap to select Player ${idx + 1}",
+                                                style = MaterialTheme.typography.bodyMedium.copy(
+                                                    fontWeight = if (isFilled) FontWeight.SemiBold else FontWeight.Normal
+                                                ),
+                                                color = if (isFilled) c.textPrimary else c.textMuted,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                                modifier = Modifier.weight(1f, fill = false)
+                                            )
+                                            if (idx == 0) {
+                                                StatusBadge("HOST", textColor = c.gold, bgColor = c.goldSoft)
+                                            }
+                                        }
+                                        Text(
+                                            text = if (isFilled) "SWAP" else "PICK",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = if (isFilled) c.textSecondary else c.gold
+                                        )
+                                    }
+                                }
+                                if (isFilled) {
+                                    IconButton(
+                                        onClick = { onUpdateJackpotName(idx, "") },
+                                        modifier = Modifier.size(40.dp)
+                                    ) {
+                                        Icon(
+                                            Icons.Outlined.Close,
+                                            contentDescription = "Clear player",
+                                            tint = c.textMuted,
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            item(key = "jp_rounds") {
+                FeltCard {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("JACKPOT ROUNDS", style = MaterialTheme.typography.labelMedium, color = c.gold)
+                            Spacer(Modifier.height(2.dp))
+                            Text(
+                                text = "Free-For-All • 15 balls random points",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = c.textSecondary
+                            )
+                        }
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            StepperButton(
+                                icon = Icons.Outlined.Remove,
+                                onClick = {
+                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    onUpdateJackpotCycles((jackpotCycles - 1).coerceIn(1, 10))
+                                },
+                                sizeDp = 36
+                            )
+                            Box(
+                                modifier = Modifier
+                                    .width(48.dp)
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .background(c.inputBg)
+                                    .border(1.dp, c.cardBorder, RoundedCornerShape(8.dp))
+                                    .padding(vertical = 8.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = "$jackpotCycles",
+                                    style = MaterialTheme.typography.titleMedium.tabular(),
+                                    color = c.gold
+                                )
+                            }
+                            StepperButton(
+                                icon = Icons.Outlined.Add,
+                                onClick = {
+                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    onUpdateJackpotCycles((jackpotCycles + 1).coerceIn(1, 10))
+                                },
+                                sizeDp = 36
+                            )
+                        }
+                    }
+                }
+            }
+
+            item(key = "jp_start") {
+                Spacer(Modifier.height(4.dp))
+                Button(
+                    onClick = {
+                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                        onStartJackpot()
+                    },
+                    enabled = jackpotReady,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(52.dp),
+                    shape = RoundedCornerShape(12.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = c.gold,
+                        contentColor = c.onGold,
+                        disabledContainerColor = c.cardRaised,
+                        disabledContentColor = c.textMuted
+                    )
+                ) {
+                    Text(
+                        text = if (jackpotReady) "START JACKPOT →" else "SELECT ALL 4 PLAYERS",
+                        style = MaterialTheme.typography.labelLarge.copy(
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 14.sp,
+                            letterSpacing = 0.6.sp
+                        )
+                    )
+                }
+                Spacer(Modifier.height(8.dp))
+            }
+        } else {
         item {
             SectionHeader("Player Count & Format")
             Spacer(Modifier.height(8.dp))
@@ -659,6 +934,49 @@ private fun SetupView(
             }
             Spacer(Modifier.height(8.dp))
         }
+        }
+    }
+
+    jackpotBallPickerIndex?.let { idx ->
+        val pName = jackpotNames.getOrNull(idx).orEmpty().ifBlank { "Player ${idx + 1}" }
+        val taken = jackpotBalls.filterIndexed { i, _ -> i != idx }.toSet()
+        BallPickerDialog(
+            playerName = pName,
+            currentBall = jackpotBalls.getOrNull(idx),
+            takenBalls = taken,
+            isDefendingChampion = false,
+            defendingChampionName = defendingChampionName,
+            onSelect = { ball ->
+                onUpdateJackpotBall(idx, ball)
+                jackpotBallPickerIndex = null
+            },
+            onDismiss = { jackpotBallPickerIndex = null }
+        )
+    }
+
+    jackpotPlayerPickerIndex?.let { idx ->
+        val otherKeys = jackpotNames
+            .filterIndexed { i, _ -> i != idx }
+            .map { it.trim().lowercase() }
+            .filter { it.isNotEmpty() }
+            .toSet()
+        SelectSavedPlayerDialog(
+            slotNumber = idx + 1,
+            roster = roster,
+            currentPlayerName = jackpotNames.getOrNull(idx).orEmpty(),
+            assignedOtherKeys = otherKeys,
+            onSelectPlayer = { chosen ->
+                onUpdateJackpotName(idx, chosen)
+            },
+            onAddAndSelectPlayer = { newName, isOverseas ->
+                onAddRosterPlayer(newName, isOverseas)
+                onUpdateJackpotName(idx, newName)
+            },
+            onClearSlot = {
+                onUpdateJackpotName(idx, "")
+            },
+            onDismiss = { jackpotPlayerPickerIndex = null }
+        )
     }
 
     ballPickerIndex?.let { idx ->
