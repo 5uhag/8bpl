@@ -92,6 +92,10 @@ import com.suhag.poolleague.BuildConfig
 import com.suhag.poolleague.R
 import com.suhag.poolleague.data.AchievementsEngine
 import com.suhag.poolleague.data.AppTab
+import com.suhag.poolleague.data.JackpotEngine
+import com.suhag.poolleague.data.JackpotGameState
+import com.suhag.poolleague.data.JackpotPlayer
+import com.suhag.poolleague.data.PlayMode
 import com.suhag.poolleague.data.PlayerChemistry
 import com.suhag.poolleague.data.ThemeMode
 import com.suhag.poolleague.data.TournamentEngine
@@ -108,6 +112,7 @@ import com.suhag.poolleague.ui.components.formatPlayerName
 import com.suhag.poolleague.ui.components.formatWinPct
 import com.suhag.poolleague.ui.screens.AchievementsScreen
 import com.suhag.poolleague.ui.screens.BracketScreen
+import com.suhag.poolleague.ui.screens.JackpotModeScreen
 import com.suhag.poolleague.ui.screens.LeaderboardScreen
 import com.suhag.poolleague.ui.screens.PlayScreen
 import com.suhag.poolleague.ui.theme.BarlowCondensedFontFamily
@@ -145,6 +150,11 @@ fun PoolLeagueApp(
     var selectedChemistry by remember { mutableStateOf<Pair<PlayerChemistry, Boolean>?>(null) }
     var showIntro by remember { mutableStateOf(true) }
     var snackbarJob by remember { mutableStateOf<Job?>(null) }
+    var playMode by remember { mutableStateOf(PlayMode.IPL_LEAGUE) }
+    var jackpotNames by remember { mutableStateOf(listOf("", "", "", "")) }
+    var jackpotBalls by remember { mutableStateOf(listOf(1, 2, 3, 4)) }
+    var jackpotCycles by remember { mutableStateOf(3) }
+    var jackpotState by remember { mutableStateOf<JackpotGameState?>(null) }
     val syncState by viewModel.syncState.collectAsState()
 
     // Keep screen awake while on Play tab during an active tournament
@@ -680,50 +690,106 @@ fun PoolLeagueApp(
                     label = "tabTransition"
                 ) { tab ->
                     when (tab) {
-                        AppTab.PLAY -> PlayScreen(
-                            draft = state.setupDraft,
-                            roster = state.roster,
-                            overseasByKey = state.overseasByKey,
-                            isReadOnlyViewer = syncState.isReadOnlyViewer,
-                            playLocked = state.tamperLock.playLocked,
-                            lockPin = state.tamperLock.pin,
-                            predictions = state.activeTournament?.let { state.viewerPredictions[it.id] },
-                            activeTournament = state.activeTournament,
-                            standings = state.standings,
-                            streaksByPlayerId = state.streaksByPlayerId,
-                            defendingChampionName = TournamentEngine.defendingChampionName(state.history),
-                            onSelectPlayerCount = viewModel::setDraftPlayerCount,
-                            onUpdateDraftName = viewModel::updateDraftPlayerName,
-                            onUpdateDraftBall = viewModel::updateDraftPlayerBall,
-                            onAddRosterPlayer = viewModel::addRosterPlayer,
-                            onAddDraftPlayer = viewModel::addDraftPlayer,
-                            onRemoveDraftPlayer = viewModel::removeDraftPlayer,
-                            onUpdateDraftRounds = viewModel::updateDraftRoundCount,
-                            onUpdateDraftPrize = viewModel::updateDraftPrize,
-                            onStartTournament = viewModel::startTournament,
-                            onRecordWinner = viewModel::recordRoundWinner,
-                            onToggleRoundTag = viewModel::toggleRoundTag,
-                            onSetRoundTagTargets = viewModel::setRoundTagTargets,
-                            onUpdateRound = viewModel::updateRound,
-                            onAddExtraRound = viewModel::addExtraRound,
-                            onSetActiveRoundCount = viewModel::setActiveRoundCount,
-                            onDeleteRound = viewModel::deleteRound,
-                            onReshuffleUnplayed = viewModel::reshuffleUnplayedRounds,
-                            onRenamePlayer = viewModel::renameActivePlayer,
-                            onUpdateTitle = viewModel::updateTournamentTitle,
-                            onRecordTiebreaker = viewModel::recordTiebreakerWinner,
-                            onClearTiebreaker = viewModel::clearTiebreakerWinner,
-                            onTogglePlayLock = viewModel::setPlayLocked,
-                            onRequestUnlockPlayWithPin = { showTamperLockDialog = true },
-                            onNotifyPlayLocked = viewModel::notifyPlayLocked,
-                            onPredictRoundWinner = viewModel::predictRoundWinner,
-                            onShareLiveScorecard = ::triggerShareLiveScorecard,
-                            onOpenRules = { showRulesSheet = true },
-                            onGoToBracket = { viewModel.selectTab(AppTab.BRACKET) },
-                            onStartPlayoffs = { viewModel.startOrResetPlayoffs() },
-                            onArchiveTournament = viewModel::archiveActiveTournament,
-                            onDiscardTournament = viewModel::discardActiveTournament
-                        )
+                        AppTab.PLAY -> {
+                            val activeJp = jackpotState
+                            if (activeJp != null) {
+                                JackpotModeScreen(
+                                    state = activeJp,
+                                    onToggleBall = { ball -> jackpotState = JackpotEngine.toggleBall(activeJp, ball) },
+                                    onToggleNoPotPenalty = { jackpotState = JackpotEngine.toggleNoPotPenalty(activeJp) },
+                                    onNoPot = {
+                                        jackpotState = JackpotEngine.commitTurn(activeJp, isNoPot = true)
+                                    },
+                                    onFoul = {
+                                        jackpotState = JackpotEngine.commitTurn(activeJp, isFoul = true)
+                                    },
+                                    onNextTurn = {
+                                        jackpotState = JackpotEngine.commitTurn(activeJp)
+                                    },
+                                    onUndo = {
+                                        jackpotState = JackpotEngine.undoLastTurn(activeJp)
+                                    },
+                                    onReRack = {
+                                        jackpotState = JackpotEngine.startNewGame(
+                                            players = activeJp.players,
+                                            totalCycles = activeJp.totalCycles
+                                        )
+                                    },
+                                    onBackToSetup = {
+                                        jackpotState = null
+                                    }
+                                )
+                            } else {
+                                PlayScreen(
+                                    draft = state.setupDraft,
+                                    roster = state.roster,
+                                    overseasByKey = state.overseasByKey,
+                                    isReadOnlyViewer = syncState.isReadOnlyViewer,
+                                    playLocked = state.tamperLock.playLocked,
+                                    lockPin = state.tamperLock.pin,
+                                    predictions = state.activeTournament?.let { state.viewerPredictions[it.id] },
+                                    activeTournament = state.activeTournament,
+                                    standings = state.standings,
+                                    streaksByPlayerId = state.streaksByPlayerId,
+                                    defendingChampionName = TournamentEngine.defendingChampionName(state.history),
+                                    playMode = playMode,
+                                    onSelectPlayMode = { playMode = it },
+                                    jackpotNames = jackpotNames,
+                                    jackpotBalls = jackpotBalls,
+                                    jackpotCycles = jackpotCycles,
+                                    onUpdateJackpotName = { idx, nm ->
+                                        jackpotNames = jackpotNames.toMutableList().apply { if (idx in indices) set(idx, nm) }
+                                    },
+                                    onUpdateJackpotBall = { idx, ball ->
+                                        jackpotBalls = jackpotBalls.toMutableList().apply { if (idx in indices) set(idx, ball) }
+                                    },
+                                    onUpdateJackpotCycles = { jackpotCycles = it.coerceIn(1, 10) },
+                                    onStartJackpot = {
+                                        val jpPlayers = (0 until 4).map { idx ->
+                                            JackpotPlayer(
+                                                name = jackpotNames.getOrElse(idx) { "" }.trim().ifBlank { "Player ${idx + 1}" },
+                                                ballNumber = jackpotBalls.getOrElse(idx) { idx + 1 }
+                                            )
+                                        }
+                                        jackpotState = JackpotEngine.startNewGame(
+                                            players = jpPlayers,
+                                            totalCycles = jackpotCycles
+                                        )
+                                    },
+                                    onSelectPlayerCount = viewModel::setDraftPlayerCount,
+                                    onUpdateDraftName = viewModel::updateDraftPlayerName,
+                                    onUpdateDraftBall = viewModel::updateDraftPlayerBall,
+                                    onAddRosterPlayer = viewModel::addRosterPlayer,
+                                    onAddDraftPlayer = viewModel::addDraftPlayer,
+                                    onRemoveDraftPlayer = viewModel::removeDraftPlayer,
+                                    onUpdateDraftRounds = viewModel::updateDraftRoundCount,
+                                    onUpdateDraftPrize = viewModel::updateDraftPrize,
+                                    onStartTournament = viewModel::startTournament,
+                                    onRecordWinner = viewModel::recordRoundWinner,
+                                    onToggleRoundTag = viewModel::toggleRoundTag,
+                                    onSetRoundTagTargets = viewModel::setRoundTagTargets,
+                                    onUpdateRound = viewModel::updateRound,
+                                    onAddExtraRound = viewModel::addExtraRound,
+                                    onSetActiveRoundCount = viewModel::setActiveRoundCount,
+                                    onDeleteRound = viewModel::deleteRound,
+                                    onReshuffleUnplayed = viewModel::reshuffleUnplayedRounds,
+                                    onRenamePlayer = viewModel::renameActivePlayer,
+                                    onUpdateTitle = viewModel::updateTournamentTitle,
+                                    onRecordTiebreaker = viewModel::recordTiebreakerWinner,
+                                    onClearTiebreaker = viewModel::clearTiebreakerWinner,
+                                    onTogglePlayLock = viewModel::setPlayLocked,
+                                    onRequestUnlockPlayWithPin = { showTamperLockDialog = true },
+                                    onNotifyPlayLocked = viewModel::notifyPlayLocked,
+                                    onPredictRoundWinner = viewModel::predictRoundWinner,
+                                    onShareLiveScorecard = ::triggerShareLiveScorecard,
+                                    onOpenRules = { showRulesSheet = true },
+                                    onGoToBracket = { viewModel.selectTab(AppTab.BRACKET) },
+                                    onStartPlayoffs = { viewModel.startOrResetPlayoffs() },
+                                    onArchiveTournament = viewModel::archiveActiveTournament,
+                                    onDiscardTournament = viewModel::discardActiveTournament
+                                )
+                            }
+                        }
 
                         AppTab.BRACKET -> BracketScreen(
                             activeTournament = state.activeTournament,

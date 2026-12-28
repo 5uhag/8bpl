@@ -1,0 +1,1 @@
+Added Jackpot Mode (JACKPOT PTS) — a standalone 4-player Free-For-All mode with an IPL LEAGUE / JACKPOT PTS setup switcher, random +3 to +10 point values re-rolled each cycle on remaining balls, multi-ball turns, NO POT (0/-2 toggle), FOUL (-2), cross-cycle Undo, and final podium summary.
