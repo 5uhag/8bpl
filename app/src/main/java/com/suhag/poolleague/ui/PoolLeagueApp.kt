@@ -693,6 +693,11 @@ fun PoolLeagueApp(
                         AppTab.PLAY -> {
                             val activeJp = jackpotState
                             if (activeJp != null) {
+                                LaunchedEffect(activeJp.rackId, activeJp.isComplete) {
+                                    if (activeJp.isComplete) {
+                                        viewModel.recordJackpotRack(activeJp)
+                                    }
+                                }
                                 JackpotModeScreen(
                                     state = activeJp,
                                     onToggleBall = { ball -> jackpotState = JackpotEngine.toggleBall(activeJp, ball) },
@@ -707,6 +712,9 @@ fun PoolLeagueApp(
                                         jackpotState = JackpotEngine.commitTurn(activeJp)
                                     },
                                     onUndo = {
+                                        if (activeJp.isComplete) {
+                                            viewModel.revertLastJackpotRack(activeJp.rackId)
+                                        }
                                         jackpotState = JackpotEngine.undoLastTurn(activeJp)
                                     },
                                     onReRack = {
@@ -717,6 +725,9 @@ fun PoolLeagueApp(
                                     },
                                     onBackToSetup = {
                                         jackpotState = null
+                                    },
+                                    onNotify = { msg ->
+                                        showImmediateSnackbar(UiMessage(msg))
                                     }
                                 )
                             } else {
@@ -743,18 +754,39 @@ fun PoolLeagueApp(
                                     onUpdateJackpotBall = { idx, ball ->
                                         jackpotBalls = jackpotBalls.toMutableList().apply { if (idx in indices) set(idx, ball) }
                                     },
+                                    onAddJackpotPlayer = {
+                                        if (jackpotNames.size < 6) {
+                                            val used = jackpotBalls.toSet()
+                                            val nextBall = TournamentEngine.NON_CHAMPION_BALL_POOL.firstOrNull { it !in used }
+                                                ?: (jackpotNames.size + 1)
+                                            jackpotNames = jackpotNames + ""
+                                            jackpotBalls = jackpotBalls + nextBall
+                                        }
+                                    },
+                                    onRemoveJackpotPlayer = { idx ->
+                                        if (jackpotNames.size > 2 && idx in jackpotNames.indices) {
+                                            jackpotNames = jackpotNames.toMutableList().apply { removeAt(idx) }
+                                            jackpotBalls = jackpotBalls.toMutableList().apply {
+                                                if (idx in indices) removeAt(idx)
+                                            }
+                                        }
+                                    },
                                     onUpdateJackpotCycles = { jackpotCycles = it.coerceIn(1, 10) },
                                     onStartJackpot = {
-                                        val jpPlayers = (0 until 4).map { idx ->
-                                            JackpotPlayer(
-                                                name = jackpotNames.getOrElse(idx) { "" }.trim().ifBlank { "Player ${idx + 1}" },
+                                        val jpPlayers = jackpotNames.mapIndexedNotNull { idx, raw ->
+                                            val trimmed = raw.trim()
+                                            if (trimmed.isEmpty()) null
+                                            else JackpotPlayer(
+                                                name = trimmed,
                                                 ballNumber = jackpotBalls.getOrElse(idx) { idx + 1 }
                                             )
+                                        }.take(6)
+                                        if (jpPlayers.size >= 2) {
+                                            jackpotState = JackpotEngine.startNewGame(
+                                                players = jpPlayers,
+                                                totalCycles = jackpotCycles
+                                            )
                                         }
-                                        jackpotState = JackpotEngine.startNewGame(
-                                            players = jpPlayers,
-                                            totalCycles = jackpotCycles
-                                        )
                                     },
                                     onSelectPlayerCount = viewModel::setDraftPlayerCount,
                                     onUpdateDraftName = viewModel::updateDraftPlayerName,
@@ -766,8 +798,6 @@ fun PoolLeagueApp(
                                     onUpdateDraftPrize = viewModel::updateDraftPrize,
                                     onStartTournament = viewModel::startTournament,
                                     onRecordWinner = viewModel::recordRoundWinner,
-                                    onToggleRoundTag = viewModel::toggleRoundTag,
-                                    onSetRoundTagTargets = viewModel::setRoundTagTargets,
                                     onUpdateRound = viewModel::updateRound,
                                     onAddExtraRound = viewModel::addExtraRound,
                                     onSetActiveRoundCount = viewModel::setActiveRoundCount,

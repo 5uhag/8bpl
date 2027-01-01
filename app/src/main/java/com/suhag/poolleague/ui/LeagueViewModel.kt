@@ -11,9 +11,11 @@ import com.suhag.poolleague.data.AllTimePlayer
 import com.suhag.poolleague.data.AppData
 import com.suhag.poolleague.data.AppTab
 import com.suhag.poolleague.data.EarnedAwards
+import com.suhag.poolleague.data.JackpotEngine
+import com.suhag.poolleague.data.JackpotGameState
+import com.suhag.poolleague.data.JackpotPlayerStats
 import com.suhag.poolleague.data.LeagueStorage
 import com.suhag.poolleague.data.ManualAchievementAward
-import com.suhag.poolleague.data.NEGATIVE_MATCH_TAGS
 import com.suhag.poolleague.data.PlayerChemistry
 import com.suhag.poolleague.data.PlayoffBracket
 import com.suhag.poolleague.data.RosterPlayer
@@ -22,14 +24,12 @@ import com.suhag.poolleague.data.SetupDraft
 import com.suhag.poolleague.data.StandingRow
 import com.suhag.poolleague.data.SyncManager
 import com.suhag.poolleague.data.SyncUiState
-import com.suhag.poolleague.data.TEAM_DEFAULT_TAGS
 import com.suhag.poolleague.data.TamperLockSettings
 import com.suhag.poolleague.data.ThemeMode
 import com.suhag.poolleague.data.TournamentEngine
 import com.suhag.poolleague.data.TournamentSnapshot
 import com.suhag.poolleague.data.TournamentState
 import com.suhag.poolleague.data.ViewerPredictions
-import com.suhag.poolleague.data.normalizeMatchTag
 import com.suhag.poolleague.ui.util.UpdateCheckResult
 import com.suhag.poolleague.ui.util.UpdateChecker
 import kotlinx.coroutines.Dispatchers
@@ -66,6 +66,7 @@ data class LeagueUiState(
     val tamperLock: TamperLockSettings = TamperLockSettings(),
     val hasSeenOnboarding: Boolean = false,
     val viewerPredictions: Map<String, ViewerPredictions> = emptyMap(),
+    val jackpotStats: Map<String, JackpotPlayerStats> = emptyMap(),
     val pendingExpenseSnapshotId: String? = null,
     val availableUpdate: UpdateCheckResult.UpdateAvailable? = null,
     val isCheckingUpdate: Boolean = false
@@ -90,6 +91,8 @@ class LeagueViewModel(application: Application) : AndroidViewModel(application) 
 
     private var lastDeletedHistory: TournamentSnapshot? = null
     private var lastDeletedLeaderboardBackup: List<AllTimePlayer>? = null
+    private var lastRecordedJackpotRackId: String? = null
+    private var preLastJackpotStats: Map<String, JackpotPlayerStats>? = null
     private var viewerPollJob: Job? = null
 
     private val syncManager = SyncManager(
@@ -108,7 +111,8 @@ class LeagueViewModel(application: Application) : AndroidViewModel(application) 
                 hostOnlyEdit = syncState.value.hostOnlyEdit,
                 tamperLock = s.tamperLock,
                 hasSeenOnboarding = s.hasSeenOnboarding,
-                viewerPredictions = emptyMap() // Never push viewer-local predictions
+                viewerPredictions = emptyMap(), // Never push viewer-local predictions
+                jackpotStats = s.jackpotStats
             )
         },
         onDataReconciled = { merged, message, notifyUser ->
@@ -129,6 +133,7 @@ class LeagueViewModel(application: Application) : AndroidViewModel(application) 
                     history = merged.history.sortedByDescending { it.dateMillis },
                     manualAchievements = merged.manualAchievements,
                     roster = mergedRoster,
+                    jackpotStats = merged.jackpotStats,
                     // Strictly preserve device-local state
                     tamperLock = state.tamperLock,
                     hasSeenOnboarding = state.hasSeenOnboarding,
@@ -237,7 +242,12 @@ class LeagueViewModel(application: Application) : AndroidViewModel(application) 
             map.values.sortedBy { it.name.lowercase() }
         }
         val overseasMap = buildOverseasMap(seededRoster, active, normalizedHistory)
-        val unlocks = AchievementsEngine.computeUnlocks(normalizedHistory, active, data.manualAchievements)
+        val unlocks = AchievementsEngine.computeUnlocks(
+            normalizedHistory,
+            active,
+            data.manualAchievements,
+            data.jackpotStats
+        )
         return LeagueUiState(
             selectedTab = AppTab.PLAY,
             themeMode = data.themeMode,
@@ -256,7 +266,8 @@ class LeagueViewModel(application: Application) : AndroidViewModel(application) 
             overseasByKey = overseasMap,
             tamperLock = data.tamperLock,
             hasSeenOnboarding = data.hasSeenOnboarding,
-            viewerPredictions = data.viewerPredictions
+            viewerPredictions = data.viewerPredictions,
+            jackpotStats = data.jackpotStats
         )
     }
 
@@ -297,7 +308,8 @@ class LeagueViewModel(application: Application) : AndroidViewModel(application) 
             hostOnlyEdit = syncState.value.hostOnlyEdit,
             tamperLock = state.tamperLock,
             hasSeenOnboarding = state.hasSeenOnboarding,
-            viewerPredictions = state.viewerPredictions
+            viewerPredictions = state.viewerPredictions,
+            jackpotStats = state.jackpotStats
         )
         viewModelScope.launch(Dispatchers.IO) {
             storage.saveBlocking(snapshot)
@@ -331,13 +343,15 @@ class LeagueViewModel(application: Application) : AndroidViewModel(application) 
             }
             if (next.history !== current.history ||
                 next.activeTournament !== current.activeTournament ||
-                next.manualAchievements !== current.manualAchievements
+                next.manualAchievements !== current.manualAchievements ||
+                next.jackpotStats !== current.jackpotStats
             ) {
                 next = next.copy(
                     achievementUnlocks = AchievementsEngine.computeUnlocks(
                         history = next.history,
                         activeTournament = next.activeTournament,
-                        manualAchievements = next.manualAchievements
+                        manualAchievements = next.manualAchievements,
+                        jackpotStats = next.jackpotStats
                     )
                 )
             }
@@ -600,74 +614,25 @@ class LeagueViewModel(application: Application) : AndroidViewModel(application) 
         notify("Round ${updatedRound.roundNumber} updated")
     }
 
-    fun toggleRoundTag(roundId: String, rawTag: String) {
-        if (syncState.value.isReadOnlyViewer) {
-            notifyPlayLocked()
-            return
-        }
-        val tag = normalizeMatchTag(rawTag)
-        updateActive { t ->
-            val rounds = t.rounds.map { r ->
-                if (r.id == roundId) {
-                    val alreadyHas = r.tags.any { normalizeMatchTag(it) == tag }
-                    if (alreadyHas) {
-                        val updatedTags = r.tags.filterNot { normalizeMatchTag(it) == tag }
-                        val updatedTargets = r.tagTargets.filterKeys { normalizeMatchTag(it) != tag }
-                        r.copy(tags = updatedTags, tagTargets = updatedTargets)
-                    } else {
-                        val pairCandidates = defaultCandidatesForTag(r, tag)
-                        val defaultTargets = when {
-                            tag in TEAM_DEFAULT_TAGS -> pairCandidates
-                            pairCandidates.isNotEmpty() -> listOf(pairCandidates.first())
-                            else -> emptyList()
-                        }
-                        val updatedTags = r.tags + tag
-                        val updatedTargets = r.tagTargets.toMutableMap().apply {
-                            if (defaultTargets.isNotEmpty()) put(tag, defaultTargets)
-                        }
-                        r.copy(tags = updatedTags, tagTargets = updatedTargets)
-                    }
-                } else {
-                    r
-                }
-            }
-            t.copy(rounds = rounds)
+    // ---- Jackpot Mode Stats ----
+
+    fun recordJackpotRack(state: JackpotGameState) {
+        if (!state.isComplete || state.rackId == lastRecordedJackpotRackId) return
+        lastRecordedJackpotRackId = state.rackId
+        preLastJackpotStats = _uiState.value.jackpotStats
+        updateAndPersist { cur ->
+            cur.copy(jackpotStats = JackpotEngine.mergeCompletedRackStats(cur.jackpotStats, state))
         }
     }
 
-    fun setRoundTagTargets(roundId: String, rawTag: String, targetPlayerIds: List<String>) {
-        if (syncState.value.isReadOnlyViewer) {
-            notifyPlayLocked()
-            return
+    fun revertLastJackpotRack(rackId: String) {
+        if (rackId != lastRecordedJackpotRackId) return
+        val snapshot = preLastJackpotStats ?: return
+        lastRecordedJackpotRackId = null
+        preLastJackpotStats = null
+        updateAndPersist { cur ->
+            cur.copy(jackpotStats = snapshot)
         }
-        val tag = normalizeMatchTag(rawTag)
-        updateActive { t ->
-            val rounds = t.rounds.map { r ->
-                if (r.id == roundId) {
-                    val updatedTags = if (r.tags.any { normalizeMatchTag(it) == tag }) r.tags else r.tags + tag
-                    val updatedTargets = r.tagTargets.toMutableMap().apply {
-                        if (targetPlayerIds.isEmpty()) remove(tag) else put(tag, targetPlayerIds.distinct())
-                    }
-                    r.copy(tags = updatedTags, tagTargets = updatedTargets)
-                } else {
-                    r
-                }
-            }
-            t.copy(rounds = rounds)
-        }
-    }
-
-    private fun defaultCandidatesForTag(round: RoundMatch, tag: String): List<String> {
-        val allActive = (round.teamA + round.teamB + round.teamC).distinct()
-        val wt = round.winnerTeam ?: return round.teamA.ifEmpty { allActive.take(2) }
-        val winners = when (wt) {
-            0 -> round.teamA
-            1 -> round.teamB
-            2 -> round.teamC
-            else -> emptyList()
-        }
-        val losers = allActive.filter { it !in winners }
-        return if (tag in NEGATIVE_MATCH_TAGS && losers.isNotEmpty()) losers else winners
     }
 
     // ---- Manual Achievements (Multi-select: 1 player, BOTH, or multiple) ----
@@ -1374,7 +1339,8 @@ class LeagueViewModel(application: Application) : AndroidViewModel(application) 
             hostOnlyEdit = syncState.value.hostOnlyEdit,
             tamperLock = s.tamperLock,
             hasSeenOnboarding = s.hasSeenOnboarding,
-            viewerPredictions = s.viewerPredictions
+            viewerPredictions = s.viewerPredictions,
+            jackpotStats = s.jackpotStats
         )
         return storage.encodeBackup(data)
     }
@@ -1405,7 +1371,8 @@ class LeagueViewModel(application: Application) : AndroidViewModel(application) 
                                 rp.copy(careerBgImagePath = localBgPathByKey[k])
                             }
                             .sortedBy { it.name.lowercase() },
-                        tamperLock = data.tamperLock
+                        tamperLock = data.tamperLock,
+                        jackpotStats = data.jackpotStats
                     )
                 }
                 notify("Imported ${data.leaderboard.size} player(s) & ${data.history.size} tournament(s)")

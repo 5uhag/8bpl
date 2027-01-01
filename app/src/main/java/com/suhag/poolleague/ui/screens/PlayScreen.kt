@@ -15,8 +15,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -90,19 +88,15 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import com.suhag.poolleague.R
-import com.suhag.poolleague.data.NEGATIVE_MATCH_TAGS
 import com.suhag.poolleague.data.PlayMode
 import com.suhag.poolleague.data.Player
-import com.suhag.poolleague.data.QUICK_MATCH_TAGS
 import com.suhag.poolleague.data.RosterPlayer
 import com.suhag.poolleague.data.RoundMatch
 import com.suhag.poolleague.data.SetupDraft
 import com.suhag.poolleague.data.StandingRow
-import com.suhag.poolleague.data.TEAM_DEFAULT_TAGS
 import com.suhag.poolleague.data.TournamentEngine
 import com.suhag.poolleague.data.TournamentState
 import com.suhag.poolleague.data.ViewerPredictions
-import com.suhag.poolleague.data.normalizeMatchTag
 import com.suhag.poolleague.ui.components.BallPickerDialog
 import com.suhag.poolleague.ui.components.FeltCard
 import com.suhag.poolleague.ui.components.PlainRankText
@@ -144,8 +138,6 @@ fun PlayScreen(
     onUpdateDraftPrize: (String) -> Unit,
     onStartTournament: () -> Unit,
     onRecordWinner: (String, Int?) -> Unit,
-    onToggleRoundTag: (String, String) -> Unit,
-    onSetRoundTagTargets: (String, String, List<String>) -> Unit,
     onUpdateRound: (RoundMatch) -> Unit,
     onAddExtraRound: () -> Unit,
     onSetActiveRoundCount: (Int) -> Unit,
@@ -172,6 +164,8 @@ fun PlayScreen(
     jackpotCycles: Int = 3,
     onUpdateJackpotName: (Int, String) -> Unit = { _, _ -> },
     onUpdateJackpotBall: (Int, Int) -> Unit = { _, _ -> },
+    onAddJackpotPlayer: () -> Unit = {},
+    onRemoveJackpotPlayer: (Int) -> Unit = {},
     onUpdateJackpotCycles: (Int) -> Unit = {},
     onStartJackpot: () -> Unit = {}
 ) {
@@ -188,6 +182,8 @@ fun PlayScreen(
             jackpotCycles = jackpotCycles,
             onUpdateJackpotName = onUpdateJackpotName,
             onUpdateJackpotBall = onUpdateJackpotBall,
+            onAddJackpotPlayer = onAddJackpotPlayer,
+            onRemoveJackpotPlayer = onRemoveJackpotPlayer,
             onUpdateJackpotCycles = onUpdateJackpotCycles,
             onStartJackpot = onStartJackpot,
             onSelectPlayerCount = onSelectPlayerCount,
@@ -212,8 +208,6 @@ fun PlayScreen(
             lockPin = lockPin,
             predictions = predictions,
             onRecordWinner = onRecordWinner,
-            onToggleRoundTag = onToggleRoundTag,
-            onSetRoundTagTargets = onSetRoundTagTargets,
             onUpdateRound = onUpdateRound,
             onAddExtraRound = onAddExtraRound,
             onSetActiveRoundCount = onSetActiveRoundCount,
@@ -250,6 +244,8 @@ private fun SetupView(
     jackpotCycles: Int = 3,
     onUpdateJackpotName: (Int, String) -> Unit = { _, _ -> },
     onUpdateJackpotBall: (Int, Int) -> Unit = { _, _ -> },
+    onAddJackpotPlayer: () -> Unit = {},
+    onRemoveJackpotPlayer: (Int) -> Unit = {},
     onUpdateJackpotCycles: (Int) -> Unit = {},
     onStartJackpot: () -> Unit = {},
     onSelectPlayerCount: (Int) -> Unit,
@@ -271,7 +267,8 @@ private fun SetupView(
     var jackpotBallPickerIndex by remember { mutableStateOf<Int?>(null) }
     var jackpotPlayerPickerIndex by remember { mutableStateOf<Int?>(null) }
     val isJackpot = playMode == PlayMode.JACKPOT_PTS
-    val jackpotReady = jackpotNames.size == 4 && jackpotNames.all { it.isNotBlank() }
+    val filledJackpotCount = jackpotNames.count { it.isNotBlank() }
+    val jackpotReady = filledJackpotCount >= 2
 
     // Resolve preview default ball for each setup slot (1..7 then 9..15) so balls never collide
     val resolvedDraftBalls = remember(draft.playerNames.size, draft.playerBalls) {
@@ -403,7 +400,7 @@ private fun SetupView(
         }
 
         if (isJackpot) {
-            // Jackpot 4-Player Free-For-All Setup (strictly capped at 4 slots, NO 4/5/6 selector)
+            // Jackpot 2–6 Player Free-For-All Setup (dynamic via + ADD PLAYER / ×)
             item(key = "jp_players") {
                 FeltCard {
                     Row(
@@ -411,16 +408,39 @@ private fun SetupView(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text(
-                            text = "PLAYERS (4)",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = c.gold
-                        )
-                        StatusBadge("FREE-FOR-ALL", textColor = c.gold, bgColor = c.goldSoft)
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Text(
+                                text = "PLAYERS (${jackpotNames.size})",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = c.gold
+                            )
+                            StatusBadge("FREE-FOR-ALL", textColor = c.gold, bgColor = c.goldSoft)
+                        }
+                        if (jackpotNames.size < 6) {
+                            TextButton(
+                                onClick = {
+                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    onAddJackpotPlayer()
+                                },
+                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)
+                            ) {
+                                Icon(
+                                    Icons.Outlined.Add,
+                                    contentDescription = "Add player",
+                                    tint = c.gold,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Spacer(Modifier.width(4.dp))
+                                Text("ADD PLAYER", style = MaterialTheme.typography.labelSmall, color = c.gold)
+                            }
+                        }
                     }
                     Spacer(Modifier.height(12.dp))
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        (0 until 4).forEach { idx ->
+                        jackpotNames.indices.forEach { idx ->
                             val name = jackpotNames.getOrElse(idx) { "" }
                             val ball = jackpotBalls.getOrElse(idx) { idx + 1 }
                             val isFilled = name.isNotBlank()
@@ -488,14 +508,17 @@ private fun SetupView(
                                         )
                                     }
                                 }
-                                if (isFilled) {
+                                if (jackpotNames.size > 2) {
                                     IconButton(
-                                        onClick = { onUpdateJackpotName(idx, "") },
+                                        onClick = {
+                                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                            onRemoveJackpotPlayer(idx)
+                                        },
                                         modifier = Modifier.size(40.dp)
                                     ) {
                                         Icon(
                                             Icons.Outlined.Close,
-                                            contentDescription = "Clear player",
+                                            contentDescription = "Remove player",
                                             tint = c.textMuted,
                                             modifier = Modifier.size(18.dp)
                                         )
@@ -583,7 +606,7 @@ private fun SetupView(
                     )
                 ) {
                     Text(
-                        text = if (jackpotReady) "START JACKPOT →" else "SELECT ALL 4 PLAYERS",
+                        text = if (jackpotReady) "START JACKPOT (${filledJackpotCount}P) →" else "SELECT AT LEAST 2 PLAYERS",
                         style = MaterialTheme.typography.labelLarge.copy(
                             fontWeight = FontWeight.Bold,
                             fontSize = 14.sp,
@@ -595,75 +618,37 @@ private fun SetupView(
             }
         } else {
         item {
-            SectionHeader("Player Count & Format")
-            Spacer(Modifier.height(8.dp))
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                listOf(4, 5, 6).forEach { count ->
-                    val selected = draft.playerNames.size == count
-                    val bg by animateColorAsState(
-                        if (selected) primaryAccent else c.card,
-                        tween(180),
-                        label = "countBg"
-                    )
-                    val borderCol by animateColorAsState(
-                        if (selected) primaryAccent else c.cardBorder,
-                        tween(180),
-                        label = "countBorder"
-                    )
-                    Surface(
-                        modifier = Modifier.weight(1f),
-                        shape = RoundedCornerShape(12.dp),
-                        color = bg,
-                        border = BorderStroke(1.dp, borderCol),
-                        shadowElevation = 0.dp,
-                        onClick = {
-                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                            onSelectPlayerCount(count)
-                        }
-                    ) {
-                        Column(
-                            modifier = Modifier.padding(vertical = 12.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally
-                        ) {
-                            Text(
-                                text = "$count",
-                                style = MaterialTheme.typography.headlineSmall.tabular(),
-                                color = if (selected) c.onAccent else c.textPrimary
-                            )
-                            Spacer(Modifier.height(2.dp))
-                            Text(
-                                text = when (count) {
-                                    4 -> "2v2 SHUFFLE"
-                                    5 -> "2v2 + 1 IDLE"
-                                    else -> "2v2 + 2 IDLE"
-                                },
-                                style = MaterialTheme.typography.labelSmall,
-                                color = if (selected) c.onAccent.copy(alpha = 0.85f) else c.textSecondary
-                            )
-                        }
-                    }
-                }
-            }
-        }
-
-        item {
             FeltCard {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text(
-                        text = "PLAYERS (${draft.playerNames.size})",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = primaryAccent
-                    )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Text(
+                            text = "PLAYERS (${draft.playerNames.size})",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = primaryAccent
+                        )
+                        StatusBadge(
+                            text = when (draft.playerNames.size) {
+                                4 -> "2v2 SHUFFLE"
+                                5 -> "2v2 + 1 IDLE"
+                                else -> "2v2 + 2 IDLE"
+                            },
+                            textColor = c.textSecondary,
+                            bgColor = c.cardRaised
+                        )
+                    }
                     if (draft.playerNames.size < 6) {
                         TextButton(
-                            onClick = onAddDraftPlayer,
+                            onClick = {
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                onAddDraftPlayer()
+                            },
                             contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)
                         ) {
                             Icon(
@@ -911,6 +896,7 @@ private fun SetupView(
                     haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                     onStartTournament()
                 },
+                enabled = draft.playerNames.size >= 4,
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(52.dp),
@@ -1060,8 +1046,6 @@ private fun ActiveTournamentView(
     lockPin: String,
     predictions: ViewerPredictions?,
     onRecordWinner: (String, Int?) -> Unit,
-    onToggleRoundTag: (String, String) -> Unit,
-    onSetRoundTagTargets: (String, String, List<String>) -> Unit,
     onUpdateRound: (RoundMatch) -> Unit,
     onAddExtraRound: () -> Unit,
     onSetActiveRoundCount: (Int) -> Unit,
@@ -1555,18 +1539,6 @@ private fun ActiveTournamentView(
                         onRecordWinner(round.id, teamIdx)
                     }
                 },
-                onToggleTag = { tag ->
-                    if (!isReadOnlyViewer) {
-                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                        onToggleRoundTag(round.id, tag)
-                    }
-                },
-                onSetTagTargets = { tag, targets ->
-                    if (!isReadOnlyViewer) {
-                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                        onSetRoundTagTargets(round.id, tag, targets)
-                    }
-                },
                 onLockedTap = if (playLocked && !isReadOnlyViewer) onNotifyPlayLocked else null,
                 onEditClick = {
                     if (editBlocked) {
@@ -1829,7 +1801,6 @@ private fun ActiveTournamentView(
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun RoundCard(
     round: RoundMatch,
@@ -1842,12 +1813,9 @@ private fun RoundCard(
     predictedWinner: Int?,
     onPredictWinner: (Int) -> Unit,
     onSelectWinner: (Int) -> Unit,
-    onToggleTag: (String) -> Unit,
-    onSetTagTargets: (String, List<String>) -> Unit,
     onLockedTap: (() -> Unit)? = null,
     onEditClick: () -> Unit
 ) {
-    var showTagPicker by remember(round.id) { mutableStateOf(false) }
     val c = PoolTheme.colors
     fun nameOf(id: String) = playersById[id]?.name?.let { formatPlayerName(it, overseasByKey) } ?: "?"
     fun ballOf(id: String) = ballNumberById[id] ?: 8
@@ -2103,10 +2071,9 @@ private fun RoundCard(
             }
         }
 
-        // Compact quick tags row with 2v2 Attribution (Player A | Player B | BOTH)
-        Spacer(Modifier.height(8.dp))
         // Local viewer prediction strip (READ-ONLY VIEWER mode only)
         if (isPredictionMode && !is6P) {
+            Spacer(Modifier.height(8.dp))
             val statusLabel = when {
                 predictedWinner == null -> null
                 round.winnerTeam == null -> "PENDING"
@@ -2157,149 +2124,8 @@ private fun RoundCard(
                     StatusBadge(text = it, textColor = statusColor, bgColor = statusBg)
                 }
             }
-            Spacer(Modifier.height(8.dp))
-        }
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                if (!isViewerMode) {
-                    Surface(
-                        shape = RoundedCornerShape(4.dp),
-                        color = if (showTagPicker) c.accentSoft else c.inputBg,
-                        border = BorderStroke(1.dp, if (showTagPicker) c.accent else c.cardBorder),
-                        onClick = { showTagPicker = !showTagPicker }
-                    ) {
-                        Text(
-                            text = if (showTagPicker) "− TAGS" else "+ TAGS",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = if (showTagPicker) c.accent else c.textMuted,
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
-                        )
-                    }
-                }
-                if (!showTagPicker || isViewerMode) {
-                    round.tags.forEach { rawTag ->
-                        val norm = normalizeMatchTag(rawTag)
-                        val targets = round.attributedPlayersFor(rawTag)
-                        val suffix = when {
-                            targets.size >= 2 -> " · BOTH"
-                            targets.size == 1 -> " · ${nameOf(targets[0]).uppercase()}"
-                            else -> ""
-                        }
-                        StatusBadge(
-                            text = "$norm$suffix",
-                            textColor = c.gold,
-                            bgColor = c.goldSoft
-                        )
-                    }
-                }
-            }
-
-            if (showTagPicker && !isViewerMode) {
-                FlowRow(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
-                    verticalArrangement = Arrangement.spacedBy(4.dp)
-                ) {
-                    QUICK_MATCH_TAGS.forEach { tag ->
-                        val active = round.tags.any { normalizeMatchTag(it) == tag }
-                        Surface(
-                            shape = RoundedCornerShape(4.dp),
-                            color = if (active) c.goldSoft else c.cardRaised,
-                            border = BorderStroke(1.dp, if (active) c.gold else c.cardBorder),
-                            onClick = { onToggleTag(tag) }
-                        ) {
-                            Text(
-                                text = tag,
-                                style = MaterialTheme.typography.labelSmall,
-                                color = if (active) c.gold else c.textSecondary,
-                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
-                            )
-                        }
-                    }
-                }
-
-                // Inline 2v2 attribution pickers for each selected tag
-                if (round.tags.isNotEmpty()) {
-                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        round.tags.forEach { rawTag ->
-                            val norm = normalizeMatchTag(rawTag)
-                            val pairPool = tagCandidatePlayers(round, norm)
-                            val currentTargets = round.attributedPlayersFor(rawTag)
-                            val allSelected = pairPool.size >= 2 && pairPool.all { it in currentTargets }
-
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clip(RoundedCornerShape(8.dp))
-                                    .background(c.inputBg)
-                                    .border(1.dp, c.hairline, RoundedCornerShape(8.dp))
-                                    .padding(horizontal = 8.dp, vertical = 4.dp)
-                                    .horizontalScroll(rememberScrollState()),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(4.dp)
-                            ) {
-                                Text(
-                                    text = "$norm:",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = c.gold
-                                )
-                                pairPool.forEach { pid ->
-                                    val selected = !allSelected && pid in currentTargets
-                                    Surface(
-                                        shape = RoundedCornerShape(4.dp),
-                                        color = if (selected) c.accent else c.cardRaised,
-                                        border = BorderStroke(1.dp, if (selected) c.accent else c.cardBorder),
-                                        onClick = { onSetTagTargets(norm, listOf(pid)) }
-                                    ) {
-                                        Text(
-                                            text = nameOf(pid).uppercase(),
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = if (selected) c.onAccent else c.textSecondary,
-                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
-                                        )
-                                    }
-                                }
-                                if (pairPool.size >= 2) {
-                                    Surface(
-                                        shape = RoundedCornerShape(4.dp),
-                                        color = if (allSelected) c.gold else c.cardRaised,
-                                        border = BorderStroke(1.dp, if (allSelected) c.gold else c.cardBorder),
-                                        onClick = { onSetTagTargets(norm, pairPool) }
-                                    ) {
-                                        Text(
-                                            text = "BOTH",
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = if (allSelected) c.onGold else c.textSecondary,
-                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-            }
         }
     }
-}
-
-private fun tagCandidatePlayers(round: RoundMatch, normalizedTag: String): List<String> {
-    val active = (round.teamA + round.teamB + round.teamC).distinct()
-    val wt = round.winnerTeam ?: return round.teamA.ifEmpty { active.take(2) }
-    val winners = when (wt) {
-        0 -> round.teamA
-        1 -> round.teamB
-        2 -> round.teamC
-        else -> emptyList()
-    }
-    val losers = active.filter { it !in winners }
-    return if (normalizedTag in NEGATIVE_MATCH_TAGS && losers.isNotEmpty()) losers else winners
 }
 
 @Composable
@@ -2404,7 +2230,6 @@ private fun PlayerBallRow(name: String, ballNumber: Int, muted: Boolean) {
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun RoundEditorDialog(
     round: RoundMatch,
@@ -2425,8 +2250,6 @@ private fun RoundEditorDialog(
     var idleIds by remember(round.id) { mutableStateOf(round.allIdlePlayerIds.toList()) }
     var breakerId by remember(round.id) { mutableStateOf(round.breakerId) }
     var winnerTeam by remember(round.id) { mutableStateOf(round.winnerTeam) }
-    var tags by remember(round.id) { mutableStateOf(round.tags) }
-    var tagTargets by remember(round.id) { mutableStateOf(round.tagTargets) }
     var selectedSlot by remember(round.id) { mutableStateOf<Pair<Int, Int>?>(null) }
 
     fun nameOf(id: String) = playersById[id]?.name?.let { formatPlayerName(it, overseasByKey) } ?: "?"
@@ -2579,119 +2402,6 @@ private fun RoundEditorDialog(
                     }
                 }
 
-                SubtleDivider()
-                Text("QUICK TAGS", style = MaterialTheme.typography.labelSmall, color = c.gold)
-                FlowRow(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
-                    verticalArrangement = Arrangement.spacedBy(4.dp)
-                ) {
-                    QUICK_MATCH_TAGS.forEach { tag ->
-                        val active = tags.any { normalizeMatchTag(it) == tag }
-                        Surface(
-                            shape = RoundedCornerShape(4.dp),
-                            color = if (active) c.goldSoft else c.inputBg,
-                            border = BorderStroke(1.dp, if (active) c.gold else c.cardBorder),
-                            onClick = {
-                                if (active) {
-                                    tags = tags.filterNot { normalizeMatchTag(it) == tag }
-                                    tagTargets = tagTargets.filterKeys { normalizeMatchTag(it) != tag }
-                                } else {
-                                    val draftRound = round.copy(
-                                        teamA = teamA,
-                                        teamB = teamB,
-                                        teamC = teamC,
-                                        winnerTeam = winnerTeam
-                                    )
-                                    val pool = tagCandidatePlayers(draftRound, tag)
-                                    val defaults = when {
-                                        tag in TEAM_DEFAULT_TAGS -> pool
-                                        pool.isNotEmpty() -> listOf(pool.first())
-                                        else -> emptyList()
-                                    }
-                                    tags = tags + tag
-                                    tagTargets = tagTargets.toMutableMap().apply {
-                                        if (defaults.isNotEmpty()) put(tag, defaults)
-                                    }
-                                }
-                            }
-                        ) {
-                            Text(
-                                text = tag,
-                                style = MaterialTheme.typography.labelSmall,
-                                color = if (active) c.gold else c.textSecondary,
-                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
-                            )
-                        }
-                    }
-                }
-
-                if (tags.isNotEmpty()) {
-                    val draftRound = round.copy(
-                        teamA = teamA,
-                        teamB = teamB,
-                        teamC = teamC,
-                        winnerTeam = winnerTeam,
-                        tags = tags,
-                        tagTargets = tagTargets
-                    )
-                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        tags.forEach { rawTag ->
-                            val norm = normalizeMatchTag(rawTag)
-                            val pool = tagCandidatePlayers(draftRound, norm)
-                            val currentTargets = draftRound.attributedPlayersFor(rawTag)
-                            val allSelected = pool.size >= 2 && pool.all { it in currentTargets }
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clip(RoundedCornerShape(8.dp))
-                                    .background(c.inputBg)
-                                    .padding(horizontal = 8.dp, vertical = 4.dp)
-                                    .horizontalScroll(rememberScrollState()),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(4.dp)
-                            ) {
-                                Text("$norm:", style = MaterialTheme.typography.labelSmall, color = c.gold)
-                                pool.forEach { pid ->
-                                    val sel = !allSelected && pid in currentTargets
-                                    Surface(
-                                        shape = RoundedCornerShape(4.dp),
-                                        color = if (sel) accent else c.cardRaised,
-                                        border = BorderStroke(1.dp, if (sel) accent else c.cardBorder),
-                                        onClick = {
-                                            tagTargets = tagTargets.toMutableMap().apply { put(norm, listOf(pid)) }
-                                        }
-                                    ) {
-                                        Text(
-                                            text = nameOf(pid).uppercase(),
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = if (sel) c.onAccent else c.textSecondary,
-                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
-                                        )
-                                    }
-                                }
-                                if (pool.size >= 2) {
-                                    Surface(
-                                        shape = RoundedCornerShape(4.dp),
-                                        color = if (allSelected) c.gold else c.cardRaised,
-                                        border = BorderStroke(1.dp, if (allSelected) c.gold else c.cardBorder),
-                                        onClick = {
-                                            tagTargets = tagTargets.toMutableMap().apply { put(norm, pool) }
-                                        }
-                                    ) {
-                                        Text(
-                                            text = "BOTH",
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = if (allSelected) c.onGold else c.textSecondary,
-                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.End
@@ -2710,9 +2420,7 @@ private fun RoundEditorDialog(
                                     idlePlayerId = idleIds.singleOrNull(),
                                     idlePlayerIds = idleIds,
                                     breakerId = breakerId?.takeIf { it in (teamA + teamB + teamC) },
-                                    winnerTeam = winnerTeam,
-                                    tags = tags,
-                                    tagTargets = tagTargets
+                                    winnerTeam = winnerTeam
                                 )
                             )
                         },

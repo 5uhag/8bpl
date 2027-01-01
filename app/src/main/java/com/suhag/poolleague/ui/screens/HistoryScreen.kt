@@ -11,8 +11,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -59,7 +57,6 @@ import androidx.compose.ui.unit.dp
 import com.suhag.poolleague.data.FinalPlacement
 import com.suhag.poolleague.data.TournamentEngine
 import com.suhag.poolleague.data.TournamentSnapshot
-import com.suhag.poolleague.data.normalizeMatchTag
 import com.suhag.poolleague.ui.components.FeltCard
 import com.suhag.poolleague.ui.components.RankCircle
 import com.suhag.poolleague.ui.components.RankRewardBadge
@@ -238,7 +235,6 @@ internal fun DeleteHistoryDialog(
     )
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun ExpandableHistoryCard(
     snapshot: TournamentSnapshot,
@@ -637,28 +633,6 @@ internal fun ExpandableHistoryCard(
                                     )
                                     if (isW) {
                                         Text("WIN", style = MaterialTheme.typography.labelSmall, color = c.win)
-                                    }
-                                }
-                            }
-                            if (r.tags.isNotEmpty()) {
-                                Spacer(Modifier.height(4.dp))
-                                FlowRow(
-                                    horizontalArrangement = Arrangement.spacedBy(4.dp),
-                                    verticalArrangement = Arrangement.spacedBy(4.dp)
-                                ) {
-                                    r.tags.forEach { tag ->
-                                        val norm = normalizeMatchTag(tag)
-                                        val targets = r.attributedPlayersFor(tag)
-                                        val suffix = when {
-                                            targets.size >= 2 -> " · BOTH"
-                                            targets.size == 1 -> " · ${nameOf(targets[0]).uppercase()}"
-                                            else -> ""
-                                        }
-                                        StatusBadge(
-                                            text = "$norm$suffix",
-                                            textColor = c.gold,
-                                            bgColor = c.goldSoft
-                                        )
                                     }
                                 }
                             }

@@ -27,13 +27,15 @@ object AchievementsEngine {
         AchievementDef("ss_mega_multiplier", "MEGA MULTIPLIER", AchievementCategory.SUBWAY_SURFERS, AchievementType.AUTO, "80%+ career win rate over 20+ rounds", AchievementTier.MYTHIC),
         AchievementDef("pr_gold_ranger", "GOLD RANGER", AchievementCategory.POWER_RANGERS, AchievementType.AUTO, "Won 3+ Grand Finals or hold the most Golds", AchievementTier.MYTHIC),
         AchievementDef("pr_red_ranger", "RED RANGER", AchievementCategory.POWER_RANGERS, AchievementType.AUTO, "Hold #1 All-Time or highest career win total", AchievementTier.MYTHIC),
+        AchievementDef("jp_champion", "JACKPOT CHAMPION", AchievementCategory.JACKPOT, AchievementType.AUTO, "Win 3+ Jackpot Mode racks", AchievementTier.MYTHIC),
 
-        // ==================== EPIC (25) ====================
+        // ==================== EPIC ====================
         AchievementDef("man_bank_shot_god", "BANK SHOT GOD", AchievementCategory.MINECRAFT, AchievementType.MANUAL, "Called and drilled a wild multi-rail bank", AchievementTier.EPIC),
         AchievementDef("man_jump_shot", "JUMP SHOT", AchievementCategory.SUBWAY_SURFERS, AchievementType.MANUAL, "Cleared a blocker mid-air to sink the shot", AchievementTier.EPIC),
         AchievementDef("crk_double_century", "DOUBLE CENTURY", AchievementCategory.CRICKET, AchievementType.AUTO, "75+ all-time career wins", AchievementTier.EPIC),
-        AchievementDef("crk_all_rounder", "ALL-ROUNDER", AchievementCategory.CRICKET, AchievementType.AUTO, "Attributed 5+ distinct quick tag types", AchievementTier.EPIC),
-        AchievementDef("crk_hat_trick_ball", "HAT-TRICK BALL", AchievementCategory.CRICKET, AchievementType.AUTO, "Attributed 3+ career BREAK & RUN tags", AchievementTier.EPIC),
+        AchievementDef("jp_moneyball", "MONEYBALL", AchievementCategory.JACKPOT, AchievementType.AUTO, "Pot the highest-value ball (+10) on your turn", AchievementTier.EPIC),
+        AchievementDef("jp_table_shark", "TABLE SHARK", AchievementCategory.JACKPOT, AchievementType.AUTO, "Score 100+ cumulative points in Jackpot racks", AchievementTier.EPIC),
+        AchievementDef("jp_high_stakes", "HIGH STAKES", AchievementCategory.JACKPOT, AchievementType.AUTO, "Complete 5+ Jackpot Mode racks", AchievementTier.EPIC),
         AchievementDef("f1_apex_predator", "APEX PREDATOR", AchievementCategory.F1, AchievementType.AUTO, "10+ consecutive wins in a night", AchievementTier.EPIC),
         AchievementDef("f1_drs_overtake", "DRS OVERTAKE", AchievementCategory.F1, AchievementType.AUTO, "Beat #1 league seed in playoffs 2+ times", AchievementTier.EPIC),
         AchievementDef("fb_treble", "TREBLE", AchievementCategory.FOOTBALL, AchievementType.AUTO, "Earned 3+ Gold & 1+ Silver trophies", AchievementTier.EPIC),
@@ -61,13 +63,13 @@ object AchievementsEngine {
         AchievementDef("f1_pit_crew", "PIT CREW", AchievementCategory.F1, AchievementType.AUTO, "Won 5+ career frames as the BREAK player", AchievementTier.RARE),
         AchievementDef("f1_sprint_king", "SPRINT KING", AchievementCategory.F1, AchievementType.AUTO, "Won opening round (RD 01) in 3+ nights", AchievementTier.RARE),
         AchievementDef("fb_hat_trick", "HAT-TRICK", AchievementCategory.FOOTBALL, AchievementType.AUTO, "3+ consecutive wins in a night", AchievementTier.RARE),
-        AchievementDef("fb_clean_sheet_king", "CLEAN SHEET KING", AchievementCategory.FOOTBALL, AchievementType.AUTO, "Attributed 3+ career CLEAN SHEET tags", AchievementTier.RARE),
         AchievementDef("cr_reverse_sweep", "REVERSE SWEEP", AchievementCategory.CLASH, AchievementType.AUTO, "Won Grand Final after losing Qualifier 1", AchievementTier.RARE),
-        AchievementDef("cr_log_bait", "LOG BAIT", AchievementCategory.CLASH, AchievementType.AUTO, "Attributed 3+ career CLUTCH tags", AchievementTier.RARE),
         AchievementDef("mlbb_maniac", "MANIAC", AchievementCategory.MLBB, AchievementType.AUTO, "4+ consecutive wins in a streak", AchievementTier.RARE),
         AchievementDef("mlbb_unstoppable", "UNSTOPPABLE", AchievementCategory.MLBB, AchievementType.AUTO, "60%+ win rate in a night (min. 4 games)", AchievementTier.RARE),
-        AchievementDef("mc_enchanted_cue", "ENCHANTED CUE", AchievementCategory.MINECRAFT, AchievementType.AUTO, "Attributed 3+ career BANK SHOT tags", AchievementTier.RARE),
-        AchievementDef("mc_redstone_master", "REDSTONE MASTER", AchievementCategory.MINECRAFT, AchievementType.AUTO, "Attributed 3+ career COMBO tags", AchievementTier.RARE),
+        AchievementDef("jp_winner", "JACKPOT WINNER", AchievementCategory.JACKPOT, AchievementType.AUTO, "Win a Jackpot Mode rack (1st place)", AchievementTier.RARE),
+        AchievementDef("jp_high_roller", "HIGH ROLLER", AchievementCategory.JACKPOT, AchievementType.AUTO, "Score 25+ points in a single Jackpot rack", AchievementTier.RARE),
+        AchievementDef("jp_multi_pot", "MULTI-POT", AchievementCategory.JACKPOT, AchievementType.AUTO, "Pot 3+ balls in a single Jackpot turn", AchievementTier.RARE),
+        AchievementDef("jp_clean_rack", "CLEAN RACK", AchievementCategory.JACKPOT, AchievementType.AUTO, "Finish a Jackpot Mode rack with zero fouls", AchievementTier.RARE),
         AchievementDef("mm_headhunter", "HEADHUNTER", AchievementCategory.MINI_MILITIA, AchievementType.AUTO, "Won 5+ career playoff matches", AchievementTier.RARE),
         AchievementDef("mm_lone_wolf", "LONE WOLF", AchievementCategory.MINI_MILITIA, AchievementType.AUTO, "Top 2 league finish (min. 5 rounds)", AchievementTier.RARE),
         AchievementDef("sus_impostor", "IMPOSTOR", AchievementCategory.AMONG_US, AchievementType.AUTO, "Beat #1 seed or defending champ in playoffs", AchievementTier.RARE),
@@ -79,27 +81,26 @@ object AchievementsEngine {
         AchievementDef("ss_coin_magnet", "COIN MAGNET", AchievementCategory.SUBWAY_SURFERS, AchievementType.AUTO, "Won 10+ rounds with the same partner", AchievementTier.EPIC),
         AchievementDef("ludo_emperor", "LUDO EMPEROR", AchievementCategory.LUDO_KING, AchievementType.AUTO, "Earned 6+ career Gold trophies", AchievementTier.EPIC),
         AchievementDef("mvl_endgame", "ENDGAME", AchievementCategory.MARVEL, AchievementType.AUTO, "Won Grand Final after playing Eliminator/Q2", AchievementTier.EPIC),
-        AchievementDef("mvl_infinity_snap", "INFINITY SNAP", AchievementCategory.MARVEL, AchievementType.AUTO, "Attributed 5+ career BREAK & RUN tags", AchievementTier.EPIC),
         AchievementDef("dc_man_of_steel", "MAN OF STEEL", AchievementCategory.DC, AchievementType.AUTO, "Undefeated league night (min. 4 rounds)", AchievementTier.EPIC),
         AchievementDef("ben_xlr8", "XLR8", AchievementCategory.BEN_10, AchievementType.AUTO, "Won Rounds 1, 2 & 3 in one night", AchievementTier.EPIC),
 
-        // ==================== COMMON (30) ====================
+        // ==================== COMMON ====================
         AchievementDef("man_8ball_scratch", "8-BALL SCRATCH", AchievementCategory.AMONG_US, AchievementType.MANUAL, "Scratched on the final 8-ball and lost on the spot", AchievementTier.COMMON),
         AchievementDef("man_lucky_fluke", "LUCKY FLUKE", AchievementCategory.LUDO_KING, AchievementType.MANUAL, "Zero plan, wild kiss, ball dropped anyway", AchievementTier.COMMON),
         AchievementDef("man_trash_talker", "TRASH TALKER", AchievementCategory.CLASH, AchievementType.MANUAL, "Peak banter and mind games all night", AchievementTier.COMMON),
         AchievementDef("man_foul_king", "FOUL KING", AchievementCategory.CRICKET, AchievementType.MANUAL, "Gifted ball-in-hand like it was charity", AchievementTier.COMMON),
         AchievementDef("crk_powerplay", "POWERPLAY", AchievementCategory.CRICKET, AchievementType.AUTO, "Won opening round (RD 01) in 2+ nights", AchievementTier.COMMON),
-        AchievementDef("f1_fastest_lap", "FASTEST LAP", AchievementCategory.F1, AchievementType.AUTO, "Attributed a BREAK & RUN tag", AchievementTier.COMMON),
+        AchievementDef("jp_rookie", "JACKPOT ROOKIE", AchievementCategory.JACKPOT, AchievementType.AUTO, "Finish your first Jackpot Mode rack", AchievementTier.COMMON),
         AchievementDef("f1_undercut", "UNDERCUT", AchievementCategory.F1, AchievementType.AUTO, "Won a tiebreaker or lower-seed playoff match", AchievementTier.COMMON),
         AchievementDef("fb_invincible", "INVINCIBLES", AchievementCategory.FOOTBALL, AchievementType.AUTO, "Unbeaten league stage (0 losses, 3+ games)", AchievementTier.COMMON),
         AchievementDef("fb_super_sub", "SUPER SUB", AchievementCategory.FOOTBALL, AchievementType.AUTO, "Won 5+ frames right after sitting IDLE", AchievementTier.COMMON),
         AchievementDef("fb_wooden_spoon", "WOODEN SPOON", AchievementCategory.FOOTBALL, AchievementType.AUTO, "Finished dead last in 2+ completed nights", AchievementTier.COMMON),
-        AchievementDef("cr_clutch_log", "CLUTCH LOG", AchievementCategory.CLASH, AchievementType.AUTO, "Attributed a CLUTCH tag", AchievementTier.COMMON),
+        AchievementDef("jp_foul_magnet", "FOUL MAGNET", AchievementCategory.JACKPOT, AchievementType.AUTO, "Commit 3+ fouls in a single Jackpot rack", AchievementTier.COMMON),
         AchievementDef("cr_tower_trade", "TOWER TRADE", AchievementCategory.CLASH, AchievementType.AUTO, "Finished a night at exact 50% win rate (4+)", AchievementTier.COMMON),
         AchievementDef("cr_arena_vet", "ARENA VET", AchievementCategory.CLASH, AchievementType.AUTO, "Played in 3+ completed nights", AchievementTier.COMMON),
         AchievementDef("mlbb_first_blood", "FIRST BLOOD", AchievementCategory.MLBB, AchievementType.AUTO, "Won Round 1 of any league night", AchievementTier.COMMON),
-        AchievementDef("mc_banker", "BANKER", AchievementCategory.MINECRAFT, AchievementType.AUTO, "Attributed a BANK SHOT tag", AchievementTier.COMMON),
-        AchievementDef("mc_combo_crafter", "COMBO CRAFTER", AchievementCategory.MINECRAFT, AchievementType.AUTO, "Attributed a COMBO tag", AchievementTier.COMMON),
+        AchievementDef("jp_lollipop_king", "LOLLIPOP KING", AchievementCategory.JACKPOT, AchievementType.AUTO, "Finish 4th place (🍭) in a 4–6 player Jackpot rack", AchievementTier.COMMON),
+        AchievementDef("jp_sniper", "JACKPOT SNIPER", AchievementCategory.JACKPOT, AchievementType.AUTO, "Pot 20+ cumulative balls across Jackpot racks", AchievementTier.COMMON),
         AchievementDef("mm_dual_wield", "DUAL WIELD", AchievementCategory.MINI_MILITIA, AchievementType.AUTO, "Won with 2+ different partners in one night", AchievementTier.COMMON),
         AchievementDef("mm_rambo", "RAMBO", AchievementCategory.MINI_MILITIA, AchievementType.AUTO, "4+ total wins in a single night", AchievementTier.COMMON),
         AchievementDef("tr_zip_line", "ZIP LINE", AchievementCategory.TEMPLE_RUN, AchievementType.AUTO, "Won 3 consecutive playoff matches", AchievementTier.RARE),
@@ -112,9 +113,8 @@ object AchievementsEngine {
         AchievementDef("dc_dark_knight", "DARK KNIGHT", AchievementCategory.DC, AchievementType.AUTO, "Won a night without finishing #1 in league", AchievementTier.RARE),
         AchievementDef("ben_way_big", "WAY BIG", AchievementCategory.BEN_10, AchievementType.AUTO, "Won Grand Final as the #1 league seed", AchievementTier.RARE),
         AchievementDef("sus_emergency_meeting", "EMERGENCY MEETING", AchievementCategory.AMONG_US, AchievementType.AUTO, "Played in a Tiebreaker frame", AchievementTier.COMMON),
-        AchievementDef("sus_clear", "CLEAR", AchievementCategory.AMONG_US, AchievementType.AUTO, "Finished a night (3+ games) with zero fouls", AchievementTier.COMMON),
+        AchievementDef("jp_table_sweeper", "TABLE SWEEPER", AchievementCategory.JACKPOT, AchievementType.AUTO, "Pot the final ball to clear a 15-ball Jackpot rack", AchievementTier.COMMON),
         AchievementDef("ludo_capture", "CAPTURE", AchievementCategory.LUDO_KING, AchievementType.AUTO, "Defeated the defending champion in a match", AchievementTier.COMMON),
-        AchievementDef("mvl_vibranium", "VIBRANIUM", AchievementCategory.MARVEL, AchievementType.AUTO, "Attributed 2+ career CLEAN SHEET tags", AchievementTier.COMMON),
         AchievementDef("dc_kryptonite", "KRYPTONITE", AchievementCategory.DC, AchievementType.AUTO, "Beat your career Nemesis in a match", AchievementTier.COMMON),
         AchievementDef("ben_omnitrix", "OMNITRIX UNLOCK", AchievementCategory.BEN_10, AchievementType.AUTO, "Won your first Grand Final championship", AchievementTier.COMMON)
     )
@@ -123,12 +123,13 @@ object AchievementsEngine {
 
     /**
      * Deterministically computes all 90 AUTO + 10 MANUAL unlocks from History, Active Tournament,
-     * Tiebreakers, Playoffs, attributed `tagTargets`, and saved `manualAchievements`.
+     * Tiebreakers, Playoffs, Jackpot Mode stats, and saved `manualAchievements`.
      */
     fun computeUnlocks(
         history: List<TournamentSnapshot>,
         activeTournament: TournamentState?,
-        manualAchievements: List<ManualAchievementAward>
+        manualAchievements: List<ManualAchievementAward>,
+        jackpotStats: Map<String, JackpotPlayerStats> = emptyMap()
     ): Map<String, List<AchievementUnlock>> {
         val displayNames = mutableMapOf<String, String>()
         val unlockedMap = mutableMapOf<String, MutableMap<String, Int>>()
@@ -154,7 +155,6 @@ object AchievementsEngine {
         val totalLeaguePlayed = mutableMapOf<String, Int>()
         val rd1Wins = mutableMapOf<String, Int>()
         val breakWinsTotal = mutableMapOf<String, Int>()
-        val tagCounts = mutableMapOf<String, MutableMap<String, Int>>()
         val bestWinStreak = mutableMapOf<String, Int>()
         val partnerWinsMap = mutableMapOf<String, MutableMap<String, Int>>()
         val partnersPlayedMap = mutableMapOf<String, MutableSet<String>>()
@@ -171,13 +171,6 @@ object AchievementsEngine {
         val bestDuoWinsByPartner = mutableMapOf<String, MutableMap<String, Int>>()
         val maxConsecTitles = mutableMapOf<String, Int>()
         val curConsecTitles = mutableMapOf<String, Int>()
-
-        fun addTag(key: String, tag: String) {
-            if (key.isEmpty()) return
-            val norm = normalizeMatchTag(tag)
-            val m = tagCounts.getOrPut(key) { mutableMapOf() }
-            m[norm] = (m[norm] ?: 0) + 1
-        }
 
         fun recordOpponent(pKey: String, oppKey: String, pWon: Boolean) {
             if (pKey.isEmpty() || oppKey.isEmpty() || pKey == oppKey) return
@@ -202,20 +195,8 @@ object AchievementsEngine {
             val rd1WinKeys = mutableSetOf<String>()
             val rd2WinKeys = mutableSetOf<String>()
             val rd3WinKeys = mutableSetOf<String>()
-            val negTaggedTonight = mutableSetOf<String>()
-            val playedTonight = mutableMapOf<String, Int>()
 
             rounds.sortedBy { it.roundNumber }.forEach { r ->
-                val allTagKeys = (r.tags + r.tagTargets.keys).distinctBy { normalizeMatchTag(it) }
-                allTagKeys.forEach { t ->
-                    val norm = normalizeMatchTag(t)
-                    r.attributedPlayersFor(t).forEach { pid ->
-                        val pName = nameById[pid] ?: return@forEach
-                        val k = registerName(pName)
-                        addTag(k, t)
-                        if (norm in NEGATIVE_MATCH_TAGS) negTaggedTonight += k
-                    }
-                }
                 val idleSet = r.allIdlePlayerIds.toSet()
                 val wt = r.winnerTeam ?: return@forEach
                 val winners = when (wt) {
@@ -236,7 +217,6 @@ object AchievementsEngine {
                     val pName = nameById[pid] ?: return@forEach
                     val k = registerName(pName)
                     totalLeaguePlayed[k] = (totalLeaguePlayed[k] ?: 0) + 1
-                    playedTonight[k] = (playedTonight[k] ?: 0) + 1
                     val won = pid in winners
 
                     if (won) {
@@ -298,9 +278,6 @@ object AchievementsEngine {
                 }
                 rd1WinKeys.intersect(rd2WinKeys).intersect(rd3WinKeys).forEach { k ->
                     unlock("ben_xlr8", k)
-                }
-                playedTonight.forEach { (k, gp) ->
-                    if (gp >= 3 && k !in negTaggedTonight) unlock("sus_clear", k)
                 }
             }
         }
@@ -486,17 +463,27 @@ object AchievementsEngine {
                 .thenBy { totalWins[it] ?: 0 }
         )
 
+        jackpotStats.forEach { (rawKey, jp) ->
+            val key = registerName(jp.playerName.ifBlank { rawKey })
+            if (jp.racksPlayed >= 1) unlock("jp_rookie", key, jp.racksPlayed)
+            if (jp.racksPlayed >= 5) unlock("jp_high_stakes", key)
+            if (jp.racksWon >= 1) unlock("jp_winner", key, jp.racksWon)
+            if (jp.racksWon >= 3) unlock("jp_champion", key)
+            if (jp.bestScore >= 25) unlock("jp_high_roller", key)
+            if (jp.totalPoints >= 100) unlock("jp_table_shark", key)
+            if (jp.moneyballPots >= 1) unlock("jp_moneyball", key, jp.moneyballPots)
+            if (jp.maxBallsInTurn >= 3) unlock("jp_multi_pot", key)
+            if (jp.maxFoulsInRack >= 3) unlock("jp_foul_magnet", key)
+            if (jp.zeroFoulRacks >= 1) unlock("jp_clean_rack", key, jp.zeroFoulRacks)
+            if (jp.lollipopCount >= 1) unlock("jp_lollipop_king", key, jp.lollipopCount)
+            if (jp.totalBallsPotted >= 20) unlock("jp_sniper", key)
+            if (jp.tableClearFinishes >= 1) unlock("jp_table_sweeper", key, jp.tableClearFinishes)
+        }
+
         displayNames.keys.forEach { key ->
-            val tags = tagCounts[key].orEmpty()
             val streak = bestWinStreak[key] ?: 0
             val awards = awardsByPlayer[key] ?: EarnedAwards()
             val podiumTotal = awards.goldCount + awards.silverCount + awards.bronzeCount
-            val cleanSheets = tags["CLEAN SHEET"] ?: 0
-            val breakRuns = tags["BREAK & RUN"] ?: 0
-            val bankShots = tags["BANK SHOT"] ?: 0
-            val combos = tags["COMBO"] ?: 0
-            val clutches = tags["CLUTCH"] ?: 0
-            val distinctTagTypes = tags.count { it.value >= 1 }
             val wins = totalWins[key] ?: 0
             val leagueWins = totalLeagueWins[key] ?: 0
             val played = totalLeaguePlayed[key] ?: 0
@@ -513,8 +500,6 @@ object AchievementsEngine {
 
             // Cricket
             if (wins >= 75) unlock("crk_double_century", key)
-            if (distinctTagTypes >= 5) unlock("crk_all_rounder", key)
-            if (breakRuns >= 3) unlock("crk_hat_trick_ball", key)
             if (nights >= 5) unlock("crk_series_mvp", key)
             if ((rd1Wins[key] ?: 0) >= 2) unlock("crk_powerplay", key)
 
@@ -523,7 +508,6 @@ object AchievementsEngine {
             if ((playoffTopSeedBeats[key] ?: 0) >= 2) unlock("f1_drs_overtake", key)
             if ((breakWinsTotal[key] ?: 0) >= 5) unlock("f1_pit_crew", key)
             if ((rd1Wins[key] ?: 0) >= 3) unlock("f1_sprint_king", key)
-            if (breakRuns >= 1) unlock("f1_fastest_lap", key, breakRuns)
 
             // Football
             if ((maxConsecTitles[key] ?: 0) >= 3) unlock("fb_dynasty", key)
@@ -531,7 +515,6 @@ object AchievementsEngine {
             if (awards.goldCount >= 3 && awards.silverCount >= 1) unlock("fb_treble", key)
             if ((undefeatedNights[key] ?: 0) >= 2) unlock("fb_immortal", key)
             if (streak >= 3) unlock("fb_hat_trick", key)
-            if (cleanSheets >= 3) unlock("fb_clean_sheet_king", key)
             if ((afterIdleWins[key] ?: 0) >= 5) unlock("fb_super_sub", key)
             if ((lastPlaceCount[key] ?: 0) >= 2) unlock("fb_wooden_spoon", key)
 
@@ -539,8 +522,6 @@ object AchievementsEngine {
             if (streak >= 12) unlock("cr_win_machine", key)
             if (wins >= 50 && awards.goldCount >= 3) unlock("cr_ultimate_champ", key)
             if (podiumTotal >= 8) unlock("cr_grand_master", key)
-            if (clutches >= 3) unlock("cr_log_bait", key)
-            if (clutches >= 1) unlock("cr_clutch_log", key, clutches)
             if (nights >= 3) unlock("cr_arena_vet", key)
 
             // MLBB
@@ -553,10 +534,6 @@ object AchievementsEngine {
             if (awards.goldCount >= 4) unlock("mc_ender_dragon", key)
             if (awards.goldCount >= 1 && awards.silverCount >= 1 && awards.bronzeCount >= 1) unlock("mc_diamond", key)
             if (played >= 75) unlock("mc_obsidian", key)
-            if (bankShots >= 3) unlock("mc_enchanted_cue", key)
-            if (combos >= 3) unlock("mc_redstone_master", key)
-            if (bankShots >= 1) unlock("mc_banker", key, bankShots)
-            if (combos >= 1) unlock("mc_combo_crafter", key, combos)
 
             // Mini Militia
             if (playoffWins >= 15) unlock("mm_commander", key)
@@ -577,10 +554,6 @@ object AchievementsEngine {
             // Ludo King
             if (awards.goldCount >= 6) unlock("ludo_emperor", key)
             if (maxBestDuoCrowns >= 2) unlock("ludo_double_trouble", key)
-
-            // Marvel
-            if (breakRuns >= 5) unlock("mvl_infinity_snap", key)
-            if (cleanSheets >= 2) unlock("mvl_vibranium", key)
 
             // DC
             if (nemesisBeats >= 1) unlock("dc_kryptonite", key)

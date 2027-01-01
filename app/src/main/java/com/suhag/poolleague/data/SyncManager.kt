@@ -872,21 +872,7 @@ class SyncManager(
                     val base = if (rp > lp) remote.activeTournament else local.activeTournament
                     val other = if (base === remote.activeTournament) local.activeTournament else remote.activeTournament
                     val mergedTb = mergeTiebreakers(base.tiebreakerMatches, other.tiebreakerMatches)
-                    val otherRoundsById = other.rounds.associateBy { it.id }
-                    val mergedRounds = base.rounds.map { r ->
-                        val o = otherRoundsById[r.id] ?: return@map r
-                        if (r.tags.isEmpty() && r.tagTargets.isEmpty() && (o.tags.isNotEmpty() || o.tagTargets.isNotEmpty())) {
-                            r.copy(tags = o.tags, tagTargets = o.tagTargets)
-                        } else {
-                            val combinedTags = (r.tags + o.tags).distinctBy { normalizeMatchTag(it) }
-                            val combinedTargets = LinkedHashMap<String, List<String>>().apply {
-                                putAll(o.tagTargets)
-                                putAll(r.tagTargets)
-                            }
-                            r.copy(tags = combinedTags, tagTargets = combinedTargets)
-                        }
-                    }
-                    base.copy(rounds = mergedRounds, tiebreakerMatches = mergedTb)
+                    base.copy(tiebreakerMatches = mergedTb)
                 }
                 else -> {
                     if (remote.activeTournament.createdAtMillis > local.activeTournament.createdAtMillis) {
@@ -919,12 +905,37 @@ class SyncManager(
                 mergedRosterMap[key] = chosen.copy(careerBgImagePath = localBgPathByKey[key])
             }
 
+            val mergedJackpotStats = linkedMapOf<String, JackpotPlayerStats>()
+            (local.jackpotStats.keys + remote.jackpotStats.keys).forEach { key ->
+                val a = local.jackpotStats[key]
+                val b = remote.jackpotStats[key]
+                mergedJackpotStats[key] = when {
+                    a == null -> b!!
+                    b == null -> a
+                    else -> JackpotPlayerStats(
+                        playerName = a.playerName.ifBlank { b.playerName },
+                        racksPlayed = maxOf(a.racksPlayed, b.racksPlayed),
+                        racksWon = maxOf(a.racksWon, b.racksWon),
+                        bestScore = maxOf(a.bestScore, b.bestScore),
+                        totalPoints = maxOf(a.totalPoints, b.totalPoints),
+                        totalBallsPotted = maxOf(a.totalBallsPotted, b.totalBallsPotted),
+                        moneyballPots = maxOf(a.moneyballPots, b.moneyballPots),
+                        maxBallsInTurn = maxOf(a.maxBallsInTurn, b.maxBallsInTurn),
+                        maxFoulsInRack = maxOf(a.maxFoulsInRack, b.maxFoulsInRack),
+                        zeroFoulRacks = maxOf(a.zeroFoulRacks, b.zeroFoulRacks),
+                        lollipopCount = maxOf(a.lollipopCount, b.lollipopCount),
+                        tableClearFinishes = maxOf(a.tableClearFinishes, b.tableClearFinishes)
+                    )
+                }
+            }
+
             return local.copy(
                 activeTournament = mergedActive,
                 leaderboard = mergedLeaderboard,
                 history = mergedHistory,
                 manualAchievements = mergedManualMap.values.sortedByDescending { it.awardedAtMillis },
                 roster = mergedRosterMap.values.sortedBy { it.name.lowercase() },
+                jackpotStats = mergedJackpotStats,
                 // Keep device-local tamper lock, onboarding & viewer predictions untouched
                 tamperLock = local.tamperLock,
                 hasSeenOnboarding = local.hasSeenOnboarding,
