@@ -8,11 +8,9 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
-import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
-import kotlinx.serialization.json.put
 import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.SocketTimeoutException
@@ -102,13 +100,15 @@ class CloudSyncRepository(context: Context) {
                     val obj = json.parseToJsonElement(body).jsonObject
                     val payloadElem = obj["payload"]
                         ?: return@withContext CloudResult.Error("Invalid cloud snapshot response (missing payload)", status)
-                    val payloadJson = if (payloadElem is JsonPrimitive && payloadElem.isString) {
+                    val initialJson = if (payloadElem is JsonPrimitive && payloadElem.isString) {
                         payloadElem.content
                     } else {
                         payloadElem.toString()
                     }
+                    // Defensively unwrap if the Worker returned a double-wrapped { "payload": { "payload": ... } }
+                    val unwrappedJson = unwrapPayloadJson(initialJson, json)
                     val version = obj["version"]?.jsonPrimitive?.intOrNull
-                    CloudResult.Success(payloadJson, version = version)
+                    CloudResult.Success(unwrappedJson, version = version)
                 } else {
                     CloudResult.Error(formatHttpError(status, body, isWrite = false), status)
                 }
@@ -136,11 +136,9 @@ class CloudSyncRepository(context: Context) {
             return@withContext CloudResult.Error("Host Write Key required to push", 401)
         }
         val endpoint = "$base/snapshot/${URLEncoder.encode(code, "UTF-8")}"
-        val bodyObj = buildJsonObject {
-            val parsed = runCatching { json.parseToJsonElement(jsonPayload) }.getOrNull()
-            if (parsed != null) put("payload", parsed) else put("payload", jsonPayload)
-        }
-        val bytes = bodyObj.toString().toByteArray(Charsets.UTF_8)
+        // Send clean AppData JSON directly (unwrap if caller accidentally passed a wrapped object)
+        val cleanPayload = unwrapPayloadJson(jsonPayload, json)
+        val bytes = cleanPayload.toByteArray(Charsets.UTF_8)
         try {
             val conn = openConnection(endpoint, "PUT").apply {
                 setRequestProperty("Authorization", "Bearer $key")
@@ -283,5 +281,25 @@ class CloudSyncRepository(context: Context) {
         private const val KEY_WORKER_URL = "worker_url"
         private const val KEY_LEAGUE_CODE = "league_code"
         private const val KEY_ADMIN_WRITE_KEY = "admin_write_key"
+
+        /**
+         * Unwraps single- or double-wrapped `{ "payload": ... }` JSON envelopes until
+         * the underlying AppData object (containing `leaderboard`/`history`) is reached.
+         */
+        fun unwrapPayloadJson(raw: String, json: Json = Json { ignoreUnknownKeys = true }): String {
+            var current = raw.trim()
+            repeat(5) {
+                val obj = runCatching { json.parseToJsonElement(current) as? JsonObject }.getOrNull() ?: return current
+                val hasAppDataKeys = "leaderboard" in obj || "history" in obj || "schemaVersion" in obj
+                if (hasAppDataKeys) return current
+                val nested = obj["payload"] ?: return current
+                current = if (nested is JsonPrimitive && nested.isString) {
+                    nested.content.trim()
+                } else {
+                    nested.toString()
+                }
+            }
+            return current
+        }
     }
 }

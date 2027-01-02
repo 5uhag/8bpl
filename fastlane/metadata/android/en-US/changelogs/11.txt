@@ -1,0 +1,2 @@
+- Fixed Cloudflare cloud sync PULL FROM CLOUD importing 0 players/tournaments due to double-wrapped payload JSON
+- Made snapshot push/pull/import unwrap nested payload envelopes defensively

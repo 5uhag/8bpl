@@ -1560,7 +1560,8 @@ class LeagueViewModel(application: Application) : AndroidViewModel(application) 
     fun importBackupJson(rawJson: String) {
         viewModelScope.launch {
             val result = withContext(Dispatchers.Default) {
-                storage.decodeBackup(rawJson)
+                val unwrapped = CloudSyncRepository.unwrapPayloadJson(rawJson, storage.json)
+                storage.decodeBackup(unwrapped)
             }
             result.onSuccess { data ->
                 val fixedActive = data.activeTournament?.let { TournamentEngine.ensureBreakers(it) }
