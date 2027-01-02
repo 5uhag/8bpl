@@ -1,0 +1,4 @@
+- Revenge Arc (Best-of-3 Grudge Matches with Rivalry Heat Meter, Tale of the Tape, 7-day roast tags, and forfeit tracking)
+- Optional Cloudflare Workers + D1 REST Cloud Sync (Push / Pull backups + Revenge Arc sync)
+- Jackpot Mode upgrades (dynamic 2–6 players, foul-after-pot fix, 13 new Jackpot Mode AUTO badges)
+- Removed unused match quick tags and the 4/5/6 setup selector

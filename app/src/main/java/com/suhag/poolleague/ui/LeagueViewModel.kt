@@ -10,6 +10,10 @@ import com.suhag.poolleague.data.AggregatedHistoryRow
 import com.suhag.poolleague.data.AllTimePlayer
 import com.suhag.poolleague.data.AppData
 import com.suhag.poolleague.data.AppTab
+import com.suhag.poolleague.data.CloudResult
+import com.suhag.poolleague.data.CloudSyncConfig
+import com.suhag.poolleague.data.CloudSyncRepository
+import com.suhag.poolleague.data.CloudSyncUiState
 import com.suhag.poolleague.data.EarnedAwards
 import com.suhag.poolleague.data.JackpotEngine
 import com.suhag.poolleague.data.JackpotGameState
@@ -18,6 +22,9 @@ import com.suhag.poolleague.data.LeagueStorage
 import com.suhag.poolleague.data.ManualAchievementAward
 import com.suhag.poolleague.data.PlayerChemistry
 import com.suhag.poolleague.data.PlayoffBracket
+import com.suhag.poolleague.data.RevengeArcEngine
+import com.suhag.poolleague.data.RevengeArcMatch
+import com.suhag.poolleague.data.RevengeArcStatus
 import com.suhag.poolleague.data.RosterPlayer
 import com.suhag.poolleague.data.RoundMatch
 import com.suhag.poolleague.data.SetupDraft
@@ -25,6 +32,7 @@ import com.suhag.poolleague.data.StandingRow
 import com.suhag.poolleague.data.SyncManager
 import com.suhag.poolleague.data.SyncUiState
 import com.suhag.poolleague.data.TamperLockSettings
+import com.suhag.poolleague.data.TemporaryProfileTag
 import com.suhag.poolleague.data.ThemeMode
 import com.suhag.poolleague.data.TournamentEngine
 import com.suhag.poolleague.data.TournamentSnapshot
@@ -67,6 +75,8 @@ data class LeagueUiState(
     val hasSeenOnboarding: Boolean = false,
     val viewerPredictions: Map<String, ViewerPredictions> = emptyMap(),
     val jackpotStats: Map<String, JackpotPlayerStats> = emptyMap(),
+    val revengeArcMatches: List<RevengeArcMatch> = emptyList(),
+    val temporaryProfileTags: List<TemporaryProfileTag> = emptyList(),
     val pendingExpenseSnapshotId: String? = null,
     val availableUpdate: UpdateCheckResult.UpdateAvailable? = null,
     val isCheckingUpdate: Boolean = false
@@ -82,9 +92,13 @@ data class UiMessage(
 class LeagueViewModel(application: Application) : AndroidViewModel(application) {
 
     private val storage = LeagueStorage(application.applicationContext)
+    private val cloudRepo = CloudSyncRepository(application.applicationContext)
 
     private val _uiState = MutableStateFlow(loadInitialState())
     val uiState: StateFlow<LeagueUiState> = _uiState.asStateFlow()
+
+    private val _cloudState = MutableStateFlow(loadInitialCloudState())
+    val cloudState: StateFlow<CloudSyncUiState> = _cloudState.asStateFlow()
 
     private val _messages = MutableSharedFlow<UiMessage>(extraBufferCapacity = 8)
     val messages: SharedFlow<UiMessage> = _messages.asSharedFlow()
@@ -112,7 +126,9 @@ class LeagueViewModel(application: Application) : AndroidViewModel(application) 
                 tamperLock = s.tamperLock,
                 hasSeenOnboarding = s.hasSeenOnboarding,
                 viewerPredictions = emptyMap(), // Never push viewer-local predictions
-                jackpotStats = s.jackpotStats
+                jackpotStats = s.jackpotStats,
+                revengeArcMatches = s.revengeArcMatches,
+                temporaryProfileTags = s.temporaryProfileTags
             )
         },
         onDataReconciled = { merged, message, notifyUser ->
@@ -134,6 +150,8 @@ class LeagueViewModel(application: Application) : AndroidViewModel(application) 
                     manualAchievements = merged.manualAchievements,
                     roster = mergedRoster,
                     jackpotStats = merged.jackpotStats,
+                    revengeArcMatches = merged.revengeArcMatches,
+                    temporaryProfileTags = merged.temporaryProfileTags,
                     // Strictly preserve device-local state
                     tamperLock = state.tamperLock,
                     hasSeenOnboarding = state.hasSeenOnboarding,
@@ -267,7 +285,9 @@ class LeagueViewModel(application: Application) : AndroidViewModel(application) 
             tamperLock = data.tamperLock,
             hasSeenOnboarding = data.hasSeenOnboarding,
             viewerPredictions = data.viewerPredictions,
-            jackpotStats = data.jackpotStats
+            jackpotStats = data.jackpotStats,
+            revengeArcMatches = data.revengeArcMatches,
+            temporaryProfileTags = data.temporaryProfileTags.filter { it.isActive() }
         )
     }
 
@@ -309,7 +329,9 @@ class LeagueViewModel(application: Application) : AndroidViewModel(application) 
             tamperLock = state.tamperLock,
             hasSeenOnboarding = state.hasSeenOnboarding,
             viewerPredictions = state.viewerPredictions,
-            jackpotStats = state.jackpotStats
+            jackpotStats = state.jackpotStats,
+            revengeArcMatches = state.revengeArcMatches,
+            temporaryProfileTags = state.temporaryProfileTags
         )
         viewModelScope.launch(Dispatchers.IO) {
             storage.saveBlocking(snapshot)
@@ -632,6 +654,194 @@ class LeagueViewModel(application: Application) : AndroidViewModel(application) 
         preLastJackpotStats = null
         updateAndPersist { cur ->
             cur.copy(jackpotStats = snapshot)
+        }
+    }
+
+    // ---- Revenge Arc (Best-of-3 Grudge Matches) ----
+
+    fun saveRevengeArcMatch(match: RevengeArcMatch) {
+        updateAndPersist { cur ->
+            val updatedList = (listOf(match) + cur.revengeArcMatches.filterNot { it.id == match.id })
+                .sortedByDescending { it.createdAtMillis }
+            val updatedTags = if (match.status != RevengeArcStatus.ACTIVE && match.winner != null) {
+                RevengeArcEngine.applyOutcomeTags(cur.temporaryProfileTags, match)
+            } else {
+                cur.temporaryProfileTags.filter { it.isActive() }
+            }
+            cur.copy(
+                revengeArcMatches = updatedList,
+                temporaryProfileTags = updatedTags
+            )
+        }
+        if (match.status == RevengeArcStatus.COMPLETED && match.winner != null) {
+            notify("Revenge Arc complete! ${match.winner} claims the title.")
+        } else if (match.status == RevengeArcStatus.FORFEITED && match.winner != null) {
+            notify("Forfeit logged! ${match.winner} wins by default.")
+        }
+
+        // Best-effort background push when Host Write Key is configured (never blocks offline play)
+        val cfg = _cloudState.value.config
+        if (cfg.canWrite) {
+            viewModelScope.launch {
+                val res = cloudRepo.upsertRevengeArc(cfg.workerUrl, cfg.leagueCode, cfg.adminWriteKey, match)
+                if (res is CloudResult.Error && res.isOffline) {
+                    _cloudState.update { it.copy(statusText = CloudSyncUiState.STATUS_OFFLINE_LOCAL) }
+                } else if (res is CloudResult.Error) {
+                    _cloudState.update { it.copy(errorText = res.message) }
+                }
+            }
+        }
+    }
+
+    // ---- Optional Cloudflare Workers + D1 Cloud Sync ----
+
+    private fun loadInitialCloudState(): CloudSyncUiState {
+        val cfg = cloudRepo.loadConfig()
+        val initialStatus = when {
+            !cfg.isConfigured -> CloudSyncUiState.STATUS_OFFLINE_LOCAL
+            cfg.canWrite -> "CLOUD READY"
+            else -> CloudSyncUiState.STATUS_READ_ONLY
+        }
+        return CloudSyncUiState(config = cfg, statusText = initialStatus)
+    }
+
+    fun saveCloudConfig(workerUrl: String, leagueCode: String, adminWriteKey: String) {
+        val saved = cloudRepo.saveConfig(
+            CloudSyncConfig(
+                workerUrl = workerUrl,
+                leagueCode = leagueCode,
+                adminWriteKey = adminWriteKey
+            )
+        )
+        val status = when {
+            !saved.isConfigured -> CloudSyncUiState.STATUS_OFFLINE_LOCAL
+            saved.canWrite -> "CLOUD READY"
+            else -> CloudSyncUiState.STATUS_READ_ONLY
+        }
+        _cloudState.update {
+            it.copy(config = saved, statusText = status, errorText = null)
+        }
+        notify(
+            when {
+                !saved.isConfigured -> "Cloud sync cleared — running locally"
+                saved.canWrite -> "Cloud sync saved (Host read/write)"
+                else -> "Cloud sync saved (Read-only mode)"
+            }
+        )
+    }
+
+    fun pushToCloud() {
+        val cfg = _cloudState.value.config
+        if (!cfg.isConfigured) {
+            _cloudState.update { it.copy(statusText = CloudSyncUiState.STATUS_OFFLINE_LOCAL, errorText = "Set Worker URL & League Code first") }
+            return
+        }
+        if (!cfg.canWrite) {
+            _cloudState.update { it.copy(statusText = CloudSyncUiState.STATUS_READ_ONLY, errorText = "Host Write Key required to push") }
+            return
+        }
+        _cloudState.update { it.copy(isBusy = true, errorText = null, statusText = "PUSHING…") }
+        val payload = buildExportJson()
+        viewModelScope.launch {
+            when (val res = cloudRepo.pushSnapshot(cfg.workerUrl, cfg.leagueCode, cfg.adminWriteKey, payload)) {
+                is CloudResult.Success -> {
+                    val verLabel = res.version?.let { "CLOUD SYNCED • v$it" } ?: "CLOUD SYNCED"
+                    _cloudState.update {
+                        it.copy(
+                            isBusy = false,
+                            statusText = verLabel,
+                            errorText = null,
+                            lastSyncedVersion = res.version ?: it.lastSyncedVersion,
+                            lastSyncedMillis = System.currentTimeMillis()
+                        )
+                    }
+                    notify(verLabel)
+                }
+                is CloudResult.Error -> {
+                    _cloudState.update {
+                        it.copy(
+                            isBusy = false,
+                            statusText = if (res.isOffline) CloudSyncUiState.STATUS_OFFLINE_LOCAL else "PUSH FAILED",
+                            errorText = if (res.isOffline) null else res.message
+                        )
+                    }
+                    notify(if (res.isOffline) "Offline — saved locally" else res.message)
+                }
+            }
+        }
+    }
+
+    fun pullFromCloud() {
+        val cfg = _cloudState.value.config
+        if (!cfg.isConfigured) {
+            _cloudState.update { it.copy(statusText = CloudSyncUiState.STATUS_OFFLINE_LOCAL, errorText = "Set Worker URL & League Code first") }
+            return
+        }
+        _cloudState.update { it.copy(isBusy = true, errorText = null, statusText = "PULLING…") }
+        viewModelScope.launch {
+            val snapRes = cloudRepo.pullSnapshot(cfg.workerUrl, cfg.leagueCode)
+            when (snapRes) {
+                is CloudResult.Success -> {
+                    importBackupJson(snapRes.value)
+                    val revengeRes = cloudRepo.fetchRevengeArcs(cfg.workerUrl, cfg.leagueCode)
+                    if (revengeRes is CloudResult.Success && revengeRes.value.isNotEmpty()) {
+                        mergeCloudRevengeArcs(revengeRes.value)
+                    }
+                    val verLabel = when {
+                        snapRes.version != null -> "CLOUD SYNCED • v${snapRes.version}"
+                        !cfg.canWrite -> CloudSyncUiState.STATUS_READ_ONLY
+                        else -> "CLOUD SYNCED"
+                    }
+                    _cloudState.update {
+                        it.copy(
+                            isBusy = false,
+                            statusText = verLabel,
+                            errorText = null,
+                            lastSyncedVersion = snapRes.version ?: it.lastSyncedVersion,
+                            lastSyncedMillis = System.currentTimeMillis()
+                        )
+                    }
+                }
+                is CloudResult.Error -> {
+                    _cloudState.update {
+                        it.copy(
+                            isBusy = false,
+                            statusText = if (snapRes.isOffline) CloudSyncUiState.STATUS_OFFLINE_LOCAL else "PULL FAILED",
+                            errorText = if (snapRes.isOffline) null else snapRes.message
+                        )
+                    }
+                    notify(if (snapRes.isOffline) "Offline — using local data" else snapRes.message)
+                }
+            }
+        }
+    }
+
+    private fun mergeCloudRevengeArcs(remoteArcs: List<RevengeArcMatch>) {
+        val nowMs = System.currentTimeMillis()
+        updateAndPersist { state ->
+            val mergedMap = linkedMapOf<String, RevengeArcMatch>()
+            (state.revengeArcMatches + remoteArcs).forEach { m ->
+                val existing = mergedMap[m.id]
+                if (existing == null || (m.completedAtMillis ?: 0L) >= (existing.completedAtMillis ?: 0L)) {
+                    mergedMap[m.id] = m
+                }
+            }
+            val mergedList = mergedMap.values.sortedByDescending { it.createdAtMillis }
+            var mergedTags = state.temporaryProfileTags.filter { it.isActive(nowMs) }
+            mergedList
+                .filter { it.status != RevengeArcStatus.ACTIVE && it.winner != null }
+                .sortedBy { it.completedAtMillis ?: it.createdAtMillis }
+                .forEach { finished ->
+                    val completedAt = finished.completedAtMillis ?: nowMs
+                    if (completedAt + RevengeArcEngine.ROAST_DURATION_MILLIS > nowMs) {
+                        mergedTags = RevengeArcEngine.applyOutcomeTags(mergedTags, finished, nowMillis = completedAt)
+                            .filter { it.isActive(nowMs) }
+                    }
+                }
+            state.copy(
+                revengeArcMatches = mergedList,
+                temporaryProfileTags = mergedTags
+            )
         }
     }
 
@@ -1340,7 +1550,9 @@ class LeagueViewModel(application: Application) : AndroidViewModel(application) 
             tamperLock = s.tamperLock,
             hasSeenOnboarding = s.hasSeenOnboarding,
             viewerPredictions = s.viewerPredictions,
-            jackpotStats = s.jackpotStats
+            jackpotStats = s.jackpotStats,
+            revengeArcMatches = s.revengeArcMatches,
+            temporaryProfileTags = s.temporaryProfileTags
         )
         return storage.encodeBackup(data)
     }
@@ -1372,7 +1584,9 @@ class LeagueViewModel(application: Application) : AndroidViewModel(application) 
                             }
                             .sortedBy { it.name.lowercase() },
                         tamperLock = data.tamperLock,
-                        jackpotStats = data.jackpotStats
+                        jackpotStats = data.jackpotStats,
+                        revengeArcMatches = data.revengeArcMatches,
+                        temporaryProfileTags = data.temporaryProfileTags.filter { it.isActive() }
                     )
                 }
                 notify("Imported ${data.leaderboard.size} player(s) & ${data.history.size} tournament(s)")

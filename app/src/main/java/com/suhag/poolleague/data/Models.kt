@@ -64,7 +64,9 @@ data class AppData(
     val tamperLock: TamperLockSettings = TamperLockSettings(),
     val hasSeenOnboarding: Boolean = false,
     val viewerPredictions: Map<String, ViewerPredictions> = emptyMap(),
-    val jackpotStats: Map<String, JackpotPlayerStats> = emptyMap()
+    val jackpotStats: Map<String, JackpotPlayerStats> = emptyMap(),
+    val revengeArcMatches: List<RevengeArcMatch> = emptyList(),
+    val temporaryProfileTags: List<TemporaryProfileTag> = emptyList()
 )
 
 @Serializable

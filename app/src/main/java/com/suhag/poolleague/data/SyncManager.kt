@@ -929,6 +929,22 @@ class SyncManager(
                 }
             }
 
+            val mergedRevengeMap = linkedMapOf<String, RevengeArcMatch>()
+            (local.revengeArcMatches + remote.revengeArcMatches).forEach { m ->
+                val existing = mergedRevengeMap[m.id]
+                if (existing == null || (m.completedAtMillis ?: 0L) >= (existing.completedAtMillis ?: 0L)) {
+                    mergedRevengeMap[m.id] = m
+                }
+            }
+            val nowMs = System.currentTimeMillis()
+            val mergedTempTagsMap = linkedMapOf<String, TemporaryProfileTag>()
+            (local.temporaryProfileTags + remote.temporaryProfileTags)
+                .filter { it.isActive(nowMs) }
+                .forEach { t ->
+                    val k = "${t.targetPlayerKey}|${t.label.lowercase()}"
+                    mergedTempTagsMap[k] = t
+                }
+
             return local.copy(
                 activeTournament = mergedActive,
                 leaderboard = mergedLeaderboard,
@@ -936,6 +952,8 @@ class SyncManager(
                 manualAchievements = mergedManualMap.values.sortedByDescending { it.awardedAtMillis },
                 roster = mergedRosterMap.values.sortedBy { it.name.lowercase() },
                 jackpotStats = mergedJackpotStats,
+                revengeArcMatches = mergedRevengeMap.values.sortedByDescending { it.createdAtMillis },
+                temporaryProfileTags = mergedTempTagsMap.values.toList(),
                 // Keep device-local tamper lock, onboarding & viewer predictions untouched
                 tamperLock = local.tamperLock,
                 hasSeenOnboarding = local.hasSeenOnboarding,

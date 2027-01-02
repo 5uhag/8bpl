@@ -169,6 +169,7 @@ fun PlayerChemistrySheet(
     isLocked: Boolean = false,
     achievementSummary: PlayerAchievementSummary? = null,
     unlockedBadges: List<Pair<AchievementDef, AchievementUnlock>> = emptyList(),
+    temporaryTags: List<com.suhag.poolleague.data.TemporaryProfileTag> = emptyList(),
     onUpdateBackground: ((playerName: String, theme: String, imagePath: String?) -> Unit)? = null,
     onShareCareerCard: (() -> Unit)? = null,
     onTransferStatus: ((playerName: String, toOverseas: Boolean) -> Unit)? = null,
@@ -303,6 +304,27 @@ fun PlayerChemistrySheet(
                                 textColor = if (isOverseas) headerGoldColor else headerTitleColor,
                                 bgColor = if (isOverseas) Color(0x33E5B94C) else if (hasCustomBg) Color(0x28FFFFFF) else c.cardRaised
                             )
+                        }
+                        if (temporaryTags.isNotEmpty()) {
+                            Spacer(Modifier.height(6.dp))
+                            FlowRow(
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                verticalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                temporaryTags.forEach { t ->
+                                    val daysLeft = t.remainingDays()
+                                    val badgeText = if (t.isRoast && daysLeft != null) {
+                                        "${t.label} • ${daysLeft}D"
+                                    } else {
+                                        t.label
+                                    }
+                                    StatusBadge(
+                                        text = badgeText.uppercase(),
+                                        textColor = if (t.isRoast) Color(0xFFE5484D) else headerGoldColor,
+                                        bgColor = if (t.isRoast) Color(0x28E5484D) else Color(0x28E5B94C)
+                                    )
+                                }
+                            }
                         }
                     }
                     Row(
@@ -880,6 +902,7 @@ private fun H2HRow(stat: PairStat, overseasByKey: Map<String, Boolean>) {
 fun H2HCompareDialog(
     playerNames: List<String>,
     computeComparison: (String, String) -> H2HComparison,
+    onStartRevengeArc: ((challenger: String, defender: String) -> Unit)? = null,
     onDismiss: () -> Unit
 ) {
     val c = PoolTheme.colors
@@ -1070,6 +1093,31 @@ fun H2HCompareDialog(
                                     }
                                 }
                             }
+                        }
+                    }
+
+                    if (onStartRevengeArc != null) {
+                        Spacer(Modifier.height(4.dp))
+                        Button(
+                            onClick = {
+                                onStartRevengeArc(comp.playerAName, comp.playerBName)
+                            },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(46.dp),
+                            shape = RoundedCornerShape(10.dp),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = Color(0xFFE5484D),
+                                contentColor = Color(0xFFFFFFFF)
+                            )
+                        ) {
+                            Text(
+                                text = "REVENGE ARC",
+                                style = MaterialTheme.typography.labelLarge.copy(
+                                    fontWeight = FontWeight.Bold,
+                                    letterSpacing = 0.8.sp
+                                )
+                            )
                         }
                     }
                 } else {

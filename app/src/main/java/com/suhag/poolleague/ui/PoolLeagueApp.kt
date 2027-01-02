@@ -97,6 +97,9 @@ import com.suhag.poolleague.data.JackpotGameState
 import com.suhag.poolleague.data.JackpotPlayer
 import com.suhag.poolleague.data.PlayMode
 import com.suhag.poolleague.data.PlayerChemistry
+import com.suhag.poolleague.data.RevengeArcEngine
+import com.suhag.poolleague.data.RevengeArcMatch
+import com.suhag.poolleague.data.RivalryHeatCalculator
 import com.suhag.poolleague.data.ThemeMode
 import com.suhag.poolleague.data.TournamentEngine
 import com.suhag.poolleague.ui.components.AnimatedLaunchIntro
@@ -115,6 +118,7 @@ import com.suhag.poolleague.ui.screens.BracketScreen
 import com.suhag.poolleague.ui.screens.JackpotModeScreen
 import com.suhag.poolleague.ui.screens.LeaderboardScreen
 import com.suhag.poolleague.ui.screens.PlayScreen
+import com.suhag.poolleague.ui.screens.RevengeArcScreen
 import com.suhag.poolleague.ui.theme.BarlowCondensedFontFamily
 import com.suhag.poolleague.ui.theme.PoolTheme
 import com.suhag.poolleague.ui.theme.tabular
@@ -155,7 +159,9 @@ fun PoolLeagueApp(
     var jackpotBalls by remember { mutableStateOf(listOf(1, 2, 3, 4)) }
     var jackpotCycles by remember { mutableStateOf(3) }
     var jackpotState by remember { mutableStateOf<JackpotGameState?>(null) }
+    var activeRevengeArc by remember { mutableStateOf<RevengeArcMatch?>(null) }
     val syncState by viewModel.syncState.collectAsState()
+    val cloudState by viewModel.cloudState.collectAsState()
 
     // Keep screen awake while on Play tab during an active tournament
     val keepScreenOn = state.selectedTab == AppTab.PLAY && state.activeTournament != null
@@ -909,12 +915,16 @@ fun PoolLeagueApp(
         if (showSyncDialog) {
             SyncSessionDialog(
                 syncState = syncState,
+                cloudState = cloudState,
                 onDismiss = { showSyncDialog = false },
                 onHost = { viewModel.startHostSync() },
                 onToggleHostOnlyEdit = { viewModel.setHostOnlyEditMode(it) },
                 onJoin = { pin, ip -> viewModel.joinSyncSession(pin, ip) },
                 onSyncAll = { viewModel.syncAllData() },
-                onDisconnect = { viewModel.stopSync() }
+                onDisconnect = { viewModel.stopSync() },
+                onSaveCloudConfig = { url, code, key -> viewModel.saveCloudConfig(url, code, key) },
+                onPushToCloud = { viewModel.pushToCloud() },
+                onPullFromCloud = { viewModel.pullFromCloud() }
             )
         }
 
@@ -1094,6 +1104,9 @@ fun PoolLeagueApp(
                 isLocked = state.tamperLock.isLocked,
                 achievementSummary = achSummary,
                 unlockedBadges = unlockedDetails,
+                temporaryTags = state.temporaryProfileTags.filter {
+                    it.isActive() && it.targetPlayerKey == key
+                },
                 onUpdateBackground = { pName, themeId, imagePath ->
                     viewModel.setPlayerCareerBackground(pName, themeId, imagePath)
                 },
@@ -1131,8 +1144,67 @@ fun PoolLeagueApp(
                 computeComparison = { a, b ->
                     TournamentEngine.computeH2HComparison(a, b, state.activeTournament, state.history)
                 },
+                onStartRevengeArc = { challenger, defender ->
+                    showH2HDialog = false
+                    val ballMap = state.activeTournament?.let {
+                        TournamentEngine.resolvePlayerBallNumbers(it.players)
+                    }.orEmpty()
+                    val cBall = state.activeTournament?.players
+                        ?.firstOrNull { it.name.equals(challenger, ignoreCase = true) }
+                        ?.let { ballMap[it.id] } ?: 1
+                    val dBall = state.activeTournament?.players
+                        ?.firstOrNull { it.name.equals(defender, ignoreCase = true) }
+                        ?.let { ballMap[it.id] } ?: 2
+                    activeRevengeArc = RevengeArcEngine.createMatch(
+                        challenger = challenger,
+                        defender = defender,
+                        challengerBall = cBall,
+                        defenderBall = dBall
+                    )
+                },
                 onDismiss = { showH2HDialog = false }
             )
+        }
+
+        activeRevengeArc?.let { arc ->
+            val heat = remember(arc.challenger, arc.defender, state.activeTournament, state.history) {
+                RivalryHeatCalculator.compute(
+                    playerAName = arc.challenger,
+                    playerBName = arc.defender,
+                    activeTournament = state.activeTournament,
+                    history = state.history
+                )
+            }
+            androidx.compose.ui.window.Dialog(
+                onDismissRequest = { activeRevengeArc = null },
+                properties = androidx.compose.ui.window.DialogProperties(
+                    usePlatformDefaultWidth = false,
+                    decorFitsSystemWindows = true
+                )
+            ) {
+                RevengeArcScreen(
+                    match = arc,
+                    heat = heat,
+                    onUpdateMatch = { updated ->
+                        activeRevengeArc = updated
+                        viewModel.saveRevengeArcMatch(updated)
+                    },
+                    onCommitResult = { finished ->
+                        activeRevengeArc = finished
+                        viewModel.saveRevengeArcMatch(finished)
+                    },
+                    onRematch = {
+                        val next = RevengeArcEngine.createMatch(
+                            challenger = arc.defender,
+                            defender = arc.challenger,
+                            challengerBall = arc.defenderBall,
+                            defenderBall = arc.challengerBall
+                        )
+                        activeRevengeArc = next
+                    },
+                    onClose = { activeRevengeArc = null }
+                )
+            }
         }
     }
 }
