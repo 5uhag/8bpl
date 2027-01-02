@@ -1312,25 +1312,42 @@ object TournamentEngine {
 
     /**
      * Builds a complete career chemistry card for a player across ALL completed tournaments
-     * in History (plus the current active tournament if not already archived).
+     * in History (league rounds + tiebreakers + playoffs), aligning W–L, WIN%, and streaks
+     * with `aggregateAllTimeFromHistory` / the ALL-TIME leaderboard.
+     * Optionally includes the active unarchived tournament when viewing live night context.
      */
     fun computeCareerChemistry(
         targetPlayerName: String,
         activeTournament: TournamentState?,
-        history: List<TournamentSnapshot>
+        history: List<TournamentSnapshot>,
+        includeActiveTournament: Boolean = false
     ): PlayerChemistry {
         val targetKey = targetPlayerName.trim().lowercase(Locale.getDefault())
         val awardsByPlayer = computeEarnedAwards(history)
         val awards = awardsByPlayer[targetKey] ?: EarnedAwards()
 
+        data class CareerSource(
+            val players: List<Player>,
+            val rounds: List<RoundMatch>,
+            val tiebreakers: List<TiebreakerMatch>,
+            val playoffs: PlayoffBracket?
+        )
+
         val sources = buildList {
             history.filter { !it.isArchivedEarly }.sortedBy { it.dateMillis }.forEach { snap ->
-                add(Triple(snap.players, snap.rounds, snap.id))
+                add(CareerSource(snap.players, snap.rounds, snap.tiebreakerMatches, snap.playoffs))
             }
-            if (activeTournament != null &&
+            if (includeActiveTournament && activeTournament != null &&
                 (activeTournament.archivedHistoryId == null || history.none { it.id == activeTournament.archivedHistoryId })
             ) {
-                add(Triple(activeTournament.players, activeTournament.rounds, activeTournament.id))
+                add(
+                    CareerSource(
+                        activeTournament.players,
+                        activeTournament.rounds,
+                        activeTournament.tiebreakerMatches,
+                        activeTournament.playoffs
+                    )
+                )
             }
         }
 
@@ -1345,7 +1362,29 @@ object TournamentEngine {
         val oppWL = mutableMapOf<String, Pair<Int, Int>>()
         val displayByKey = mutableMapOf<String, String>()
 
-        sources.forEach { (players, rounds, _) ->
+        fun recordSoloMatch(winnerId: String, loserId: String, targetId: String, nameById: Map<String, String>) {
+            val isTargetWin = winnerId == targetId
+            val isTargetLoss = loserId == targetId
+            if (!isTargetWin && !isTargetLoss) return
+            if (isTargetWin) {
+                wins += 1
+                curStreak = if (curStreak >= 0) curStreak + 1 else 1
+                if (curStreak > bestStreak) bestStreak = curStreak
+            } else {
+                losses += 1
+                curStreak = if (curStreak <= 0) curStreak - 1 else -1
+            }
+            val oppId = if (isTargetWin) loserId else winnerId
+            val oppName = nameById[oppId] ?: return
+            val oKey = oppName.trim().lowercase(Locale.getDefault())
+            displayByKey[oKey] = oppName
+            val cur = oppWL[oKey] ?: (0 to 0)
+            oppWL[oKey] = if (isTargetWin) (cur.first + 1) to cur.second else cur.first to (cur.second + 1)
+        }
+
+        sources.forEach { src ->
+            val players = src.players
+            val rounds = src.rounds
             val nameById = players.associate { it.id to it.name }
             val matchingPlayer = players.firstOrNull { it.name.trim().lowercase(Locale.getDefault()) == targetKey }
                 ?: return@forEach
@@ -1390,6 +1429,22 @@ object TournamentEngine {
                     displayByKey[oKey] = oppName
                     val cur = oppWL[oKey] ?: (0 to 0)
                     oppWL[oKey] = if (won) (cur.first + 1) to cur.second else cur.first to (cur.second + 1)
+                }
+            }
+
+            // Tiebreakers (matches aggregateAllTimeFromHistory)
+            src.tiebreakers.forEach { tb ->
+                val wId = tb.winnerId ?: return@forEach
+                val lId = tb.loserId ?: return@forEach
+                recordSoloMatch(wId, lId, targetId, nameById)
+            }
+
+            // Playoffs (Q1, Eliminator, Q2, Grand Final — matches aggregateAllTimeFromHistory)
+            src.playoffs?.let { b ->
+                listOf(b.qualifier1, b.eliminator, b.qualifier2, b.grandFinal).forEach { m ->
+                    val wId = m.winnerId ?: return@forEach
+                    val lId = m.loserId ?: return@forEach
+                    recordSoloMatch(wId, lId, targetId, nameById)
                 }
             }
         }

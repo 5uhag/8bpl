@@ -1,0 +1,4 @@
+- Aligned Player Career Card W-L, WIN%, and streaks with ALL-TIME leaderboard (now includes tiebreakers and playoffs)
+- Added statusBarsPadding() to Player Career Card so content stays clear of the Android status bar
+- Removed duplicate LOCKED badge in ALL-TIME & History KPI banners so headers never wrap mid-word
+- Made Career Card Palette & Transfer actions show clear lock feedback when Tamper Lock or read-only mode is active

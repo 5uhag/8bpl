@@ -861,7 +861,12 @@ fun PoolLeagueApp(
                             onRequestTamperLock = { showTamperLockDialog = true },
                             onOpenPlayerChemistry = { chem, isCareer -> selectedChemistry = chem to isCareer },
                             onOpenCareerByName = { name ->
-                                val career = TournamentEngine.computeCareerChemistry(name, state.activeTournament, state.history)
+                                val career = TournamentEngine.computeCareerChemistry(
+                                    targetPlayerName = name,
+                                    activeTournament = state.activeTournament,
+                                    history = state.history,
+                                    includeActiveTournament = false
+                                )
                                 selectedChemistry = career to true
                             },
                             onOpenH2HCompare = { showH2HDialog = true },
@@ -1126,6 +1131,14 @@ fun PoolLeagueApp(
                 },
                 onTransferStatus = { pName, toOverseas ->
                     viewModel.transferPlayerStatus(pName, toOverseas)
+                },
+                onLockedEditAttempt = {
+                    showImmediateSnackbar(
+                        UiMessage(
+                            if (syncState.isReadOnlyViewer) "Read-only viewer mode — host controls edits"
+                            else "Stats are locked — long-press LEADERBOARD to unlock"
+                        )
+                    )
                 },
                 onDismiss = { selectedChemistry = null }
             )

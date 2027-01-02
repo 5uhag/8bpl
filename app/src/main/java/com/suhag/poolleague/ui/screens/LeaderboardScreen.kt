@@ -273,22 +273,15 @@ fun LeaderboardScreen(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Column {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                Text("TOURNAMENT ARCHIVE", style = MaterialTheme.typography.labelSmall, color = primaryAccent)
-                                if (tamperLock.isLocked) {
-                                    Row(
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(4.dp)
-                                    ) {
-                                        Icon(Icons.Outlined.Lock, contentDescription = "Locked", tint = c.gold, modifier = Modifier.size(12.dp))
-                                        Text("LOCKED", style = MaterialTheme.typography.labelSmall, color = c.gold)
-                                    }
-                                }
-                            }
+                        Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
+                            Text(
+                                text = "TOURNAMENT ARCHIVE",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = primaryAccent,
+                                maxLines = 1,
+                                softWrap = false,
+                                overflow = TextOverflow.Ellipsis
+                            )
                             Spacer(Modifier.height(2.dp))
                             Text(
                                 "${history.size} Saved",
@@ -351,26 +344,15 @@ fun LeaderboardScreen(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                Text(
-                                    text = if (isThisNight) "CURRENT LEAGUE" else "ALL-TIME HALL OF FAME",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = primaryAccent
-                                )
-                                if (tamperLock.isLocked && !isThisNight) {
-                                    Row(
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(4.dp)
-                                    ) {
-                                        Icon(Icons.Outlined.Lock, contentDescription = "Locked", tint = c.gold, modifier = Modifier.size(12.dp))
-                                        Text("LOCKED", style = MaterialTheme.typography.labelSmall, color = c.gold)
-                                    }
-                                }
-                            }
+                        Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
+                            Text(
+                                text = if (isThisNight) "CURRENT LEAGUE" else "ALL-TIME HALL OF FAME",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = primaryAccent,
+                                maxLines = 1,
+                                softWrap = false,
+                                overflow = TextOverflow.Ellipsis
+                            )
                             Spacer(Modifier.height(2.dp))
                             Text(
                                 text = if (isThisNight) {

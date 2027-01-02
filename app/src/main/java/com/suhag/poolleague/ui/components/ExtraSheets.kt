@@ -25,6 +25,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -173,6 +174,7 @@ fun PlayerChemistrySheet(
     onUpdateBackground: ((playerName: String, theme: String, imagePath: String?) -> Unit)? = null,
     onShareCareerCard: (() -> Unit)? = null,
     onTransferStatus: ((playerName: String, toOverseas: Boolean) -> Unit)? = null,
+    onLockedEditAttempt: (() -> Unit)? = null,
     onDismiss: () -> Unit
 ) {
     val c = PoolTheme.colors
@@ -181,6 +183,7 @@ fun PlayerChemistrySheet(
     val unbeaten = chemistry.opponentBreakdown.none { it.losses > 0 } && chemistry.totalWins > 0
     var confirmTransfer by remember { mutableStateOf(false) }
     var showBgPicker by remember { mutableStateOf(false) }
+    var lockedNotice by remember { mutableStateOf<String?>(null) }
 
     val preset = remember(careerBgTheme) { CareerBgPreset.fromId(careerBgTheme) }
     var customBitmap by remember(careerBgImagePath) { mutableStateOf<android.graphics.Bitmap?>(null) }
@@ -201,6 +204,7 @@ fun PlayerChemistrySheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
         containerColor = sheetBgColor,
+        modifier = Modifier.statusBarsPadding(),
         dragHandle = {
             Box(
                 modifier = Modifier
@@ -266,7 +270,7 @@ fun PlayerChemistrySheet(
                 modifier = Modifier
                     .fillMaxWidth()
                     .verticalScroll(rememberScrollState())
-                    .padding(start = 16.dp, end = 16.dp, bottom = 28.dp),
+                    .padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 28.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 // Header (NO permanent ball avatar — balls vary per session)
@@ -344,14 +348,25 @@ fun PlayerChemistrySheet(
                         }
                         if (onUpdateBackground != null) {
                             IconButton(
-                                onClick = { showBgPicker = true },
-                                enabled = canEditBg,
+                                onClick = {
+                                    if (canEditBg) {
+                                        lockedNotice = null
+                                        showBgPicker = true
+                                    } else {
+                                        lockedNotice = if (isReadOnly) {
+                                            "Read-only viewer mode — host controls edits"
+                                        } else {
+                                            "Stats are locked — long-press LEADERBOARD to unlock"
+                                        }
+                                        onLockedEditAttempt?.invoke()
+                                    }
+                                },
                                 modifier = Modifier.size(40.dp)
                             ) {
                                 Icon(
                                     Icons.Outlined.Palette,
                                     contentDescription = "Card Background",
-                                    tint = if (canEditBg) headerGoldColor else headerMutedColor.copy(alpha = 0.4f),
+                                    tint = if (canEditBg) headerGoldColor else headerMutedColor.copy(alpha = 0.45f),
                                     modifier = Modifier.size(19.dp)
                                 )
                             }
@@ -375,10 +390,41 @@ fun PlayerChemistrySheet(
                     }
                 }
 
+            lockedNotice?.let { notice ->
+                Surface(
+                    shape = RoundedCornerShape(8.dp),
+                    color = if (hasCustomBg) glassFill else c.goldSoft,
+                    border = BorderStroke(1.dp, c.goldBorder.copy(alpha = 0.7f)),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Icon(Icons.Outlined.Lock, contentDescription = null, tint = headerGoldColor, modifier = Modifier.size(15.dp))
+                        Text(
+                            text = notice,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = headerTitleColor,
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                }
+            }
+
             // Transfer between NATIVE <-> OVERSEAS
             if (!isReadOnly && onTransferStatus != null) {
                 OutlinedButton(
-                    onClick = { confirmTransfer = true },
+                    onClick = {
+                        if (isLocked) {
+                            lockedNotice = "Stats are locked — long-press LEADERBOARD to unlock"
+                            onLockedEditAttempt?.invoke()
+                        } else {
+                            lockedNotice = null
+                            confirmTransfer = true
+                        }
+                    },
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(8.dp),
                     colors = ButtonDefaults.outlinedButtonColors(
@@ -387,12 +433,17 @@ fun PlayerChemistrySheet(
                     border = BorderStroke(1.dp, if (hasCustomBg) glassBorder else c.cardBorderStrong),
                     contentPadding = PaddingValues(vertical = 8.dp)
                 ) {
-                    Icon(Icons.Outlined.SwapHoriz, contentDescription = null, tint = c.gold, modifier = Modifier.size(16.dp))
+                    Icon(
+                        if (isLocked) Icons.Outlined.Lock else Icons.Outlined.SwapHoriz,
+                        contentDescription = null,
+                        tint = if (isLocked) headerMutedColor else c.gold,
+                        modifier = Modifier.size(16.dp)
+                    )
                     Spacer(Modifier.width(8.dp))
                     Text(
                         text = if (isOverseas) "TRANSFER TO NATIVE" else "TRANSFER TO OVERSEAS",
                         style = MaterialTheme.typography.labelSmall,
-                        color = c.textPrimary
+                        color = if (isLocked) headerMutedColor else c.textPrimary
                     )
                 }
             }
