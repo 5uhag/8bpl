@@ -169,6 +169,7 @@ fun PlayerChemistrySheet(
     isLocked: Boolean = false,
     achievementSummary: PlayerAchievementSummary? = null,
     unlockedBadges: List<Pair<AchievementDef, AchievementUnlock>> = emptyList(),
+    temporaryTags: List<com.suhag.poolleague.data.TemporaryProfileTag> = emptyList(),
     onUpdateBackground: ((playerName: String, theme: String, imagePath: String?) -> Unit)? = null,
     onShareCareerCard: (() -> Unit)? = null,
     onTransferStatus: ((playerName: String, toOverseas: Boolean) -> Unit)? = null,
@@ -303,6 +304,27 @@ fun PlayerChemistrySheet(
                                 textColor = if (isOverseas) headerGoldColor else headerTitleColor,
                                 bgColor = if (isOverseas) Color(0x33E5B94C) else if (hasCustomBg) Color(0x28FFFFFF) else c.cardRaised
                             )
+                        }
+                        if (temporaryTags.isNotEmpty()) {
+                            Spacer(Modifier.height(6.dp))
+                            FlowRow(
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                verticalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                temporaryTags.forEach { t ->
+                                    val daysLeft = t.remainingDays()
+                                    val badgeText = if (t.isRoast && daysLeft != null) {
+                                        "${t.label} • ${daysLeft}D"
+                                    } else {
+                                        t.label
+                                    }
+                                    StatusBadge(
+                                        text = badgeText.uppercase(),
+                                        textColor = if (t.isRoast) Color(0xFFE5484D) else headerGoldColor,
+                                        bgColor = if (t.isRoast) Color(0x28E5484D) else Color(0x28E5B94C)
+                                    )
+                                }
+                            }
                         }
                     }
                     Row(
@@ -880,6 +902,7 @@ private fun H2HRow(stat: PairStat, overseasByKey: Map<String, Boolean>) {
 fun H2HCompareDialog(
     playerNames: List<String>,
     computeComparison: (String, String) -> H2HComparison,
+    onStartRevengeArc: ((challenger: String, defender: String) -> Unit)? = null,
     onDismiss: () -> Unit
 ) {
     val c = PoolTheme.colors
@@ -1072,6 +1095,31 @@ fun H2HCompareDialog(
                             }
                         }
                     }
+
+                    if (onStartRevengeArc != null) {
+                        Spacer(Modifier.height(4.dp))
+                        Button(
+                            onClick = {
+                                onStartRevengeArc(comp.playerAName, comp.playerBName)
+                            },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(46.dp),
+                            shape = RoundedCornerShape(10.dp),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = Color(0xFFE5484D),
+                                contentColor = Color(0xFFFFFFFF)
+                            )
+                        ) {
+                            Text(
+                                text = "REVENGE ARC",
+                                style = MaterialTheme.typography.labelLarge.copy(
+                                    fontWeight = FontWeight.Bold,
+                                    letterSpacing = 0.8.sp
+                                )
+                            )
+                        }
+                    }
                 } else {
                     Text(
                         text = "Pick two different players to compare their head-to-head history.",
@@ -1157,55 +1205,6 @@ fun RulesReferenceSheet(onDismiss: () -> Unit) {
                             style = MaterialTheme.typography.bodySmall,
                             color = c.textSecondary
                         )
-                    }
-                }
-            }
-
-            // Match & Shot Tags guide (exact definitions from QUICK_MATCH_TAGS)
-            val tagMeanings = listOf(
-                "BREAK & RUN" to "Pocketed a ball on the break and cleared your group + 8-ball in one unbroken visit.",
-                "8-BALL FOUL" to "Scratched, jumped off, or illegally potted the 8-ball to lose the frame instantly.",
-                "COMBO" to "Used one object ball to knock another target ball cleanly into a called pocket.",
-                "BANK SHOT" to "Bounced your object ball off one or more rails before dropping it into the called pocket.",
-                "REVERSE SWEEP" to "Stole a win after trailing badly (e.g., opponent down to the 8-ball while you cleared).",
-                "CLUTCH" to "Drained a high-pressure decisive shot or won a nail-biter finish.",
-                "CLEAN SHEET" to "Dominant win with zero fouls/scratches and minimal chances given away.",
-                "SNOOKERED" to "Left trapped behind opponent balls with no direct line to a legal shot."
-            )
-            Surface(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(12.dp),
-                color = c.inputBg,
-                border = BorderStroke(1.dp, c.goldBorder.copy(alpha = 0.55f))
-            ) {
-                Column(
-                    modifier = Modifier.padding(12.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Text(
-                        text = "Match & Shot Tags",
-                        style = MaterialTheme.typography.titleMedium.copy(fontSize = 14.sp),
-                        color = c.gold
-                    )
-                    Text(
-                        text = "Tap + TAGS on any round card to mark iconic moments. Attributed tags show up in Match History, Player Career Cards, and automatically unlock AUTO badges.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = c.textSecondary
-                    )
-                    SubtleDivider()
-                    tagMeanings.forEach { (tag, meaning) ->
-                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                            Text(
-                                text = tag,
-                                style = MaterialTheme.typography.labelSmall.tabular(),
-                                color = c.gold
-                            )
-                            Text(
-                                text = meaning,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = c.textSecondary
-                            )
-                        }
                     }
                 }
             }

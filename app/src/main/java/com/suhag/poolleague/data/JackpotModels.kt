@@ -1,5 +1,7 @@
 package com.suhag.poolleague.data
 
+import java.util.Locale
+import java.util.UUID
 import kotlin.random.Random
 
 enum class PlayMode {
@@ -24,6 +26,7 @@ data class JackpotTurnRecord(
 )
 
 data class JackpotGameState(
+    val rackId: String = UUID.randomUUID().toString(),
     val players: List<JackpotPlayer>,
     val totalCycles: Int,
     val currentCycle: Int = 1,
@@ -41,11 +44,13 @@ data class JackpotGameState(
 }
 
 /**
- * Isolated Free-For-All 4-player Jackpot Mode engine.
+ * Isolated Free-For-All 2-to-6 player Jackpot Mode engine.
  * Assigns fresh random positive values (+3 to +10) only to remaining table balls at the start of every cycle.
  */
 object JackpotEngine {
 
+    const val MIN_PLAYERS = 2
+    const val MAX_PLAYERS = 6
     private const val MIN_BALL_VALUE = 3
     private const val MAX_BALL_VALUE = 10
     const val FOUL_PENALTY = -2
@@ -62,7 +67,7 @@ object JackpotEngine {
         totalCycles: Int,
         random: Random = Random.Default
     ): JackpotGameState {
-        val cleanPlayers = players.take(4).map { it.copy(score = 0) }
+        val cleanPlayers = players.take(MAX_PLAYERS).map { it.copy(score = 0) }
         val allBalls = (1..15).toSet()
         return JackpotGameState(
             players = cleanPlayers,
@@ -99,7 +104,8 @@ object JackpotEngine {
     ): JackpotGameState {
         if (state.isComplete) return state
         val pIdx = state.currentPlayerIndex
-        val potted = if (isNoPot || isFoul) emptySet() else state.selectedBalls.intersect(state.remainingBalls)
+        // If a player fouls after selecting potted balls, remove those balls from the table with 0 points awarded.
+        val potted = if (isNoPot) emptySet() else state.selectedBalls.intersect(state.remainingBalls)
         val delta = when {
             isFoul -> FOUL_PENALTY
             isNoPot -> if (state.noPotPenalty) NO_POT_PENALTY else 0
@@ -158,5 +164,65 @@ object JackpotEngine {
             isComplete = false,
             history = state.history.dropLast(1)
         )
+    }
+
+    /**
+     * Folds a completed Jackpot rack into persistent per-player career Jackpot stats.
+     * Balls potted on a foul turn are excluded from potted/moneyball/multi-pot/clear stats.
+     */
+    fun mergeCompletedRackStats(
+        existing: Map<String, JackpotPlayerStats>,
+        state: JackpotGameState
+    ): Map<String, JackpotPlayerStats> {
+        if (!state.isComplete || state.players.isEmpty()) return existing
+        val out = existing.toMutableMap()
+        val rankedIndices = state.players.indices.sortedByDescending { state.players[it].score }
+        val rankByIndex = rankedIndices.withIndex().associate { (rankIdx, playerIdx) -> playerIdx to (rankIdx + 1) }
+        val lastTurn = state.history.lastOrNull()
+        val clearedByPlayerIndex = if (
+            state.remainingBalls.isEmpty() &&
+            lastTurn != null &&
+            !lastTurn.wasFoul &&
+            !lastTurn.wasNoPot &&
+            lastTurn.ballsPotted.isNotEmpty()
+        ) {
+            lastTurn.playerIndex
+        } else {
+            null
+        }
+
+        state.players.forEachIndexed { idx, player ->
+            val key = player.name.trim().lowercase(Locale.getDefault())
+            if (key.isEmpty()) return@forEachIndexed
+            val prev = out[key] ?: JackpotPlayerStats(playerName = player.name.trim())
+            val rank = rankByIndex[idx] ?: state.players.size
+            val playerTurns = state.history.filter { it.playerIndex == idx }
+            val foulsInRack = playerTurns.count { it.wasFoul }
+            val cleanPotTurns = playerTurns.filter { !it.wasFoul && !it.wasNoPot }
+            val ballsPotted = cleanPotTurns.sumOf { it.ballsPotted.size }
+            val moneyballPots = cleanPotTurns.count { turn ->
+                turn.ballsPotted.any { ball -> (turn.prevValues[ball] ?: 0) >= MAX_BALL_VALUE }
+            }
+            val maxBallsTurn = cleanPotTurns.maxOfOrNull { it.ballsPotted.size } ?: 0
+            val wonRack = rank == 1
+            val hitLollipop = state.players.size in 4..6 && rank == 4
+            val clearedTable = clearedByPlayerIndex == idx
+
+            out[key] = prev.copy(
+                playerName = prev.playerName.ifBlank { player.name.trim() },
+                racksPlayed = prev.racksPlayed + 1,
+                racksWon = prev.racksWon + if (wonRack) 1 else 0,
+                bestScore = maxOf(prev.bestScore, player.score),
+                totalPoints = prev.totalPoints + player.score,
+                totalBallsPotted = prev.totalBallsPotted + ballsPotted,
+                moneyballPots = prev.moneyballPots + moneyballPots,
+                maxBallsInTurn = maxOf(prev.maxBallsInTurn, maxBallsTurn),
+                maxFoulsInRack = maxOf(prev.maxFoulsInRack, foulsInRack),
+                zeroFoulRacks = prev.zeroFoulRacks + if (foulsInRack == 0) 1 else 0,
+                lollipopCount = prev.lollipopCount + if (hitLollipop) 1 else 0,
+                tableClearFinishes = prev.tableClearFinishes + if (clearedTable) 1 else 0
+            )
+        }
+        return out
     }
 }

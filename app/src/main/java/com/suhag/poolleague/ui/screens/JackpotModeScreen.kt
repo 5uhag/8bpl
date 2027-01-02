@@ -21,10 +21,12 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.automirrored.outlined.Undo
@@ -86,9 +88,19 @@ fun JackpotModeScreen(
     onNextTurn: () -> Unit,
     onUndo: () -> Unit,
     onReRack: () -> Unit,
-    onBackToSetup: () -> Unit
+    onBackToSetup: () -> Unit,
+    onNotify: (String) -> Unit = {}
 ) {
     val haptic = LocalHapticFeedback.current
+    val turnScrollState = rememberScrollState()
+
+    LaunchedEffect(state.currentPlayerIndex, state.players.size) {
+        if (state.players.size >= 5) {
+            val fraction = state.currentPlayerIndex.toFloat() / (state.players.size - 1).coerceAtLeast(1)
+            val target = (turnScrollState.maxValue * fraction).toInt()
+            turnScrollState.animateScrollTo(target)
+        }
+    }
 
     Column(
         modifier = Modifier
@@ -264,11 +276,11 @@ fun JackpotModeScreen(
                 }
             }
 
-            // Horizontal Turn Order Strip: P1 -> P2 -> P3 -> P4
+            // Horizontal Turn Order Strip: scales cleanly for 2–6 players
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState()),
+                    .horizontalScroll(turnScrollState),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(4.dp)
             ) {
@@ -280,6 +292,7 @@ fun JackpotModeScreen(
                         label = "jpTurnBorder"
                     )
                     Surface(
+                        modifier = Modifier.widthIn(min = 66.dp),
                         shape = RoundedCornerShape(10.dp),
                         color = if (isActive) JpGoldGlow else JpCard,
                         border = BorderStroke(if (isActive) 1.4.dp else 1.dp, borderCol)
@@ -416,7 +429,7 @@ fun JackpotModeScreen(
                     onNoPot()
                 },
                 modifier = Modifier
-                    .weight(0.9f)
+                    .weight(0.82f)
                     .height(50.dp),
                 shape = RoundedCornerShape(10.dp),
                 colors = ButtonDefaults.outlinedButtonColors(containerColor = JpCard),
@@ -442,13 +455,18 @@ fun JackpotModeScreen(
                 }
             }
 
+            val droppedCount = state.selectedBalls.size
             OutlinedButton(
                 onClick = {
                     haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                    if (droppedCount > 0) {
+                        val noun = if (droppedCount == 1) "ball" else "balls"
+                        onNotify("Foul! ${JackpotEngine.FOUL_PENALTY} pts • $droppedCount $noun removed")
+                    }
                     onFoul()
                 },
                 modifier = Modifier
-                    .weight(0.85f)
+                    .weight(if (droppedCount > 0) 1.15f else 0.85f)
                     .height(50.dp),
                 shape = RoundedCornerShape(10.dp),
                 colors = ButtonDefaults.outlinedButtonColors(containerColor = JpCrimsonBg),
@@ -467,9 +485,14 @@ fun JackpotModeScreen(
                         maxLines = 1
                     )
                     Text(
-                        text = "${JackpotEngine.FOUL_PENALTY}",
+                        text = if (droppedCount > 0) {
+                            "${JackpotEngine.FOUL_PENALTY} • DROP $droppedCount"
+                        } else {
+                            "${JackpotEngine.FOUL_PENALTY}"
+                        },
                         style = MaterialTheme.typography.labelSmall.tabular().copy(fontSize = 11.sp),
-                        color = JpCrimson.copy(alpha = 0.85f)
+                        color = JpCrimson.copy(alpha = 0.9f),
+                        maxLines = 1
                     )
                 }
             }
@@ -480,7 +503,7 @@ fun JackpotModeScreen(
                     onNextTurn()
                 },
                 modifier = Modifier
-                    .weight(1.45f)
+                    .weight(if (droppedCount > 0) 1.32f else 1.45f)
                     .height(50.dp),
                 shape = RoundedCornerShape(10.dp),
                 colors = ButtonDefaults.buttonColors(
@@ -684,7 +707,7 @@ private fun JackpotWinnerSummary(
             }
         }
 
-        // Ranked 4-player standings card
+        // Ranked standings card (scales cleanly for 2–6 players)
         Surface(
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(14.dp),
@@ -695,11 +718,22 @@ private fun JackpotWinnerSummary(
                 modifier = Modifier.padding(14.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                Text(
-                    text = "FINAL JACKPOT STANDINGS",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = JpGold
-                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "FINAL JACKPOT STANDINGS",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = JpGold
+                    )
+                    Text(
+                        text = "${ranked.size}P",
+                        style = MaterialTheme.typography.labelSmall.tabular(),
+                        color = JpTextMuted
+                    )
+                }
                 ranked.forEachIndexed { idx, p ->
                     Row(
                         modifier = Modifier
@@ -716,6 +750,7 @@ private fun JackpotWinnerSummary(
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
                         Row(
+                            modifier = Modifier.weight(1f).padding(end = 8.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
@@ -731,9 +766,12 @@ private fun JackpotWinnerSummary(
                                     fontFamily = BarlowCondensedFontFamily,
                                     fontSize = 18.sp
                                 ),
-                                color = JpTextPrimary
+                                color = JpTextPrimary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f, fill = false)
                             )
-                            RankRewardBadge(rank = idx + 1, totalPlayers = 4, sizeDp = 17)
+                            RankRewardBadge(rank = idx + 1, totalPlayers = ranked.size, sizeDp = 17)
                         }
                         Text(
                             text = "${p.score} PTS",

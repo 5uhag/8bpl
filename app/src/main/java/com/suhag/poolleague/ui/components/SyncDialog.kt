@@ -7,6 +7,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -14,13 +15,20 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.Cloud
+import androidx.compose.material.icons.outlined.CloudDownload
+import androidx.compose.material.icons.outlined.CloudUpload
 import androidx.compose.material.icons.outlined.ExpandMore
 import androidx.compose.material.icons.outlined.Sync
+import androidx.compose.material.icons.outlined.Visibility
+import androidx.compose.material.icons.outlined.VisibilityOff
 import androidx.compose.material.icons.outlined.Wifi
 import androidx.compose.material.icons.outlined.WifiOff
 import androidx.compose.material3.Button
@@ -46,10 +54,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
+import com.suhag.poolleague.data.CloudSyncUiState
 import com.suhag.poolleague.data.SyncRole
 import com.suhag.poolleague.data.SyncUiState
 import com.suhag.poolleague.ui.theme.PoolTheme
@@ -61,17 +72,25 @@ import java.util.Locale
 @Composable
 fun SyncSessionDialog(
     syncState: SyncUiState,
+    cloudState: CloudSyncUiState = CloudSyncUiState(),
     onDismiss: () -> Unit,
     onHost: () -> Unit,
     onToggleHostOnlyEdit: (Boolean) -> Unit,
     onJoin: (pin: String, manualIp: String) -> Unit,
     onSyncAll: () -> Unit,
-    onDisconnect: () -> Unit
+    onDisconnect: () -> Unit,
+    onSaveCloudConfig: (workerUrl: String, leagueCode: String, adminWriteKey: String) -> Unit = { _, _, _ -> },
+    onPushToCloud: () -> Unit = {},
+    onPullFromCloud: () -> Unit = {}
 ) {
     val c = PoolTheme.colors
     var pinInput by remember { mutableStateOf("") }
     var manualIp by remember { mutableStateOf("") }
     var showManualIp by remember { mutableStateOf(false) }
+    var workerUrlInput by remember(cloudState.config.workerUrl) { mutableStateOf(cloudState.config.workerUrl) }
+    var leagueCodeInput by remember(cloudState.config.leagueCode) { mutableStateOf(cloudState.config.leagueCode) }
+    var writeKeyInput by remember(cloudState.config.adminWriteKey) { mutableStateOf(cloudState.config.adminWriteKey) }
+    var showWriteKey by remember { mutableStateOf(false) }
 
     Dialog(onDismissRequest = onDismiss) {
         Surface(
@@ -80,7 +99,9 @@ fun SyncSessionDialog(
             border = BorderStroke(1.dp, c.cardBorderStrong)
         ) {
             Column(
-                modifier = Modifier.padding(16.dp),
+                modifier = Modifier
+                    .verticalScroll(rememberScrollState())
+                    .padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 // Header
@@ -421,6 +442,202 @@ fun SyncSessionDialog(
                             border = BorderStroke(1.dp, c.cardBorderStrong)
                         ) {
                             Text("DISCONNECT", color = c.textSecondary, fontWeight = FontWeight.SemiBold)
+                        }
+                    }
+                }
+
+                // ---- Optional Cloudflare Workers + D1 Cloud Backup ----
+                SubtleDivider()
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Icon(
+                                Icons.Outlined.Cloud,
+                                contentDescription = null,
+                                tint = c.gold,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Text(
+                                text = "CLOUD BACKUP (CLOUDFLARE)",
+                                style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 0.5.sp),
+                                color = c.gold
+                            )
+                        }
+                        if (cloudState.isBusy) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(14.dp),
+                                strokeWidth = 2.dp,
+                                color = c.gold
+                            )
+                        }
+                    }
+
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(c.inputBg)
+                            .border(1.dp, c.cardBorder, RoundedCornerShape(8.dp))
+                            .padding(horizontal = 10.dp, vertical = 7.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = cloudState.statusText,
+                            style = MaterialTheme.typography.labelSmall.tabular(),
+                            color = if (cloudState.statusText.startsWith("CLOUD SYNCED")) c.gold else c.textSecondary
+                        )
+                        cloudState.lastSyncedMillis?.let { ts ->
+                            Text(
+                                text = SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(ts)),
+                                style = MaterialTheme.typography.labelSmall.tabular(),
+                                color = c.textMuted
+                            )
+                        }
+                    }
+
+                    cloudState.errorText?.let { err ->
+                        Surface(
+                            shape = RoundedCornerShape(8.dp),
+                            color = c.dangerSoft,
+                            border = BorderStroke(1.dp, c.danger.copy(alpha = 0.45f)),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text(
+                                text = err,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = c.danger,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                            )
+                        }
+                    }
+
+                    OutlinedTextField(
+                        value = workerUrlInput,
+                        onValueChange = { workerUrlInput = it },
+                        label = { Text("Worker URL") },
+                        placeholder = { Text("https://your-worker.workers.dev", color = c.textMuted) },
+                        singleLine = true,
+                        colors = poolTextFieldColors(),
+                        shape = RoundedCornerShape(8.dp),
+                        textStyle = MaterialTheme.typography.bodySmall.tabular(),
+                        modifier = Modifier.fillMaxWidth()
+                    )
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        OutlinedTextField(
+                            value = leagueCodeInput,
+                            onValueChange = { leagueCodeInput = it },
+                            label = { Text("League Code") },
+                            placeholder = { Text("LEAGUE-CODE", color = c.textMuted) },
+                            singleLine = true,
+                            colors = poolTextFieldColors(),
+                            shape = RoundedCornerShape(8.dp),
+                            textStyle = MaterialTheme.typography.bodySmall.tabular(),
+                            modifier = Modifier.weight(1f)
+                        )
+                        Button(
+                            onClick = {
+                                onSaveCloudConfig(workerUrlInput, leagueCodeInput, writeKeyInput)
+                            },
+                            enabled = !cloudState.isBusy,
+                            shape = RoundedCornerShape(8.dp),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = c.cardRaised,
+                                contentColor = c.textPrimary
+                            ),
+                            border = BorderStroke(1.dp, c.cardBorderStrong),
+                            modifier = Modifier.height(52.dp)
+                        ) {
+                            Text("SAVE", style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold))
+                        }
+                    }
+
+                    OutlinedTextField(
+                        value = writeKeyInput,
+                        onValueChange = { writeKeyInput = it },
+                        label = { Text("Host Write Key (optional)") },
+                        placeholder = { Text("Leave blank for read-only", color = c.textMuted) },
+                        singleLine = true,
+                        visualTransformation = if (showWriteKey) VisualTransformation.None else PasswordVisualTransformation(),
+                        trailingIcon = {
+                            IconButton(onClick = { showWriteKey = !showWriteKey }, modifier = Modifier.size(36.dp)) {
+                                Icon(
+                                    imageVector = if (showWriteKey) Icons.Outlined.VisibilityOff else Icons.Outlined.Visibility,
+                                    contentDescription = if (showWriteKey) "Hide key" else "Show key",
+                                    tint = c.textMuted,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
+                        },
+                        colors = poolTextFieldColors(),
+                        shape = RoundedCornerShape(8.dp),
+                        textStyle = MaterialTheme.typography.bodySmall.tabular(),
+                        modifier = Modifier.fillMaxWidth()
+                    )
+
+                    val hasWriteKeySaved = cloudState.config.canWrite && writeKeyInput.trim() == cloudState.config.adminWriteKey
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Button(
+                            onClick = onPushToCloud,
+                            enabled = hasWriteKeySaved && !cloudState.isBusy,
+                            shape = RoundedCornerShape(8.dp),
+                            contentPadding = PaddingValues(horizontal = 6.dp),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = c.gold,
+                                contentColor = c.onGold,
+                                disabledContainerColor = c.cardRaised,
+                                disabledContentColor = c.textMuted
+                            ),
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(44.dp)
+                        ) {
+                            Icon(Icons.Outlined.CloudUpload, contentDescription = null, modifier = Modifier.size(15.dp))
+                            Spacer(Modifier.width(4.dp))
+                            Text(
+                                "PUSH TO CLOUD",
+                                style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp, fontWeight = FontWeight.Bold),
+                                maxLines = 1
+                            )
+                        }
+                        OutlinedButton(
+                            onClick = onPullFromCloud,
+                            enabled = cloudState.config.isConfigured && !cloudState.isBusy,
+                            shape = RoundedCornerShape(8.dp),
+                            contentPadding = PaddingValues(horizontal = 6.dp),
+                            border = BorderStroke(1.dp, if (cloudState.config.isConfigured) c.gold.copy(alpha = 0.7f) else c.cardBorder),
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(44.dp)
+                        ) {
+                            Icon(
+                                Icons.Outlined.CloudDownload,
+                                contentDescription = null,
+                                tint = if (cloudState.config.isConfigured) c.gold else c.textMuted,
+                                modifier = Modifier.size(15.dp)
+                            )
+                            Spacer(Modifier.width(4.dp))
+                            Text(
+                                "PULL FROM CLOUD",
+                                style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp, fontWeight = FontWeight.Bold),
+                                color = if (cloudState.config.isConfigured) c.gold else c.textMuted,
+                                maxLines = 1
+                            )
                         }
                     }
                 }

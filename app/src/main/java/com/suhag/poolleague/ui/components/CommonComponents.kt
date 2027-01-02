@@ -1080,6 +1080,22 @@ fun BadgeEmblem(
         val strokeStyle = Stroke(width = sw, cap = StrokeCap.Round, join = StrokeJoin.Round)
 
         when (category) {
+            AchievementCategory.JACKPOT -> {
+                // Crisp jackpot coin ring with inner 4-point star spark
+                drawCircle(glyphColor, radius = gs * 0.72f, center = Offset(cx, gy), style = strokeStyle)
+                val spark = Path().apply {
+                    moveTo(cx, gy - gs * 0.48f)
+                    lineTo(cx + gs * 0.14f, gy - gs * 0.14f)
+                    lineTo(cx + gs * 0.48f, gy)
+                    lineTo(cx + gs * 0.14f, gy + gs * 0.14f)
+                    lineTo(cx, gy + gs * 0.48f)
+                    lineTo(cx - gs * 0.14f, gy + gs * 0.14f)
+                    lineTo(cx - gs * 0.48f, gy)
+                    lineTo(cx - gs * 0.14f, gy - gs * 0.14f)
+                    close()
+                }
+                drawPath(spark, glyphColor)
+            }
             AchievementCategory.CRICKET -> {
                 // Angled cricket bat + ball spark
                 drawLine(glyphColor, Offset(cx - gs * 0.7f, gy + gs * 0.75f), Offset(cx + gs * 0.55f, gy - gs * 0.55f), strokeWidth = sw * 1.4f, cap = StrokeCap.Round)

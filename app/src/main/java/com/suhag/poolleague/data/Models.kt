@@ -35,6 +35,22 @@ data class ViewerPredictions(
 )
 
 @Serializable
+data class JackpotPlayerStats(
+    val playerName: String,
+    val racksPlayed: Int = 0,
+    val racksWon: Int = 0,
+    val bestScore: Int = 0,
+    val totalPoints: Int = 0,
+    val totalBallsPotted: Int = 0,
+    val moneyballPots: Int = 0,
+    val maxBallsInTurn: Int = 0,
+    val maxFoulsInRack: Int = 0,
+    val zeroFoulRacks: Int = 0,
+    val lollipopCount: Int = 0,
+    val tableClearFinishes: Int = 0
+)
+
+@Serializable
 data class AppData(
     val schemaVersion: Int = 1,
     val themeMode: ThemeMode = ThemeMode.DARK,
@@ -47,7 +63,10 @@ data class AppData(
     val hostOnlyEdit: Boolean = false,
     val tamperLock: TamperLockSettings = TamperLockSettings(),
     val hasSeenOnboarding: Boolean = false,
-    val viewerPredictions: Map<String, ViewerPredictions> = emptyMap()
+    val viewerPredictions: Map<String, ViewerPredictions> = emptyMap(),
+    val jackpotStats: Map<String, JackpotPlayerStats> = emptyMap(),
+    val revengeArcMatches: List<RevengeArcMatch> = emptyList(),
+    val temporaryProfileTags: List<TemporaryProfileTag> = emptyList()
 )
 
 @Serializable
@@ -83,9 +102,7 @@ data class RoundMatch(
     val idlePlayerId: String? = null,
     val idlePlayerIds: List<String> = emptyList(),
     val breakerId: String? = null,
-    val winnerTeam: Int? = null,
-    val tags: List<String> = emptyList(),
-    val tagTargets: Map<String, List<String>> = emptyMap()
+    val winnerTeam: Int? = null
 ) {
     val isPlayed: Boolean get() = winnerTeam != null
 
@@ -98,28 +115,6 @@ data class RoundMatch(
             idlePlayerId != null -> listOf(idlePlayerId)
             else -> emptyList()
         }
-
-    /**
-     * Returns attributed player IDs for a tag, falling back cleanly for legacy JSON backups
-     * that stored plain `tags` without `tagTargets`.
-     */
-    fun attributedPlayersFor(tag: String): List<String> {
-        val explicit = tagTargets[tag] ?: tagTargets.entries.firstOrNull {
-            it.key.equals(tag, ignoreCase = true)
-        }?.value
-        if (!explicit.isNullOrEmpty()) return explicit
-        if (tags.none { it.equals(tag, ignoreCase = true) }) return emptyList()
-        val wt = winnerTeam ?: return (teamA + teamB + teamC).distinct()
-        val winners = when (wt) {
-            0 -> teamA
-            1 -> teamB
-            2 -> teamC
-            else -> emptyList()
-        }
-        val losers = (teamA + teamB + teamC).filter { it !in winners }
-        val normalized = normalizeMatchTag(tag)
-        return if (normalized in NEGATIVE_MATCH_TAGS) losers else winners
-    }
 }
 
 @Serializable
@@ -246,42 +241,9 @@ data class EarnedAwards(
             bucketCount == 0 && eggplantCount == 0 && lastCount == 0
 }
 
-val QUICK_MATCH_TAGS = listOf(
-    "BREAK & RUN",
-    "8-BALL FOUL",
-    "COMBO",
-    "BANK SHOT",
-    "REVERSE SWEEP",
-    "CLUTCH",
-    "CLEAN SHEET",
-    "SNOOKERED"
-)
-
-val TEAM_DEFAULT_TAGS = setOf(
-    "CLEAN SHEET",
-    "CLUTCH",
-    "REVERSE SWEEP"
-)
-
-val NEGATIVE_MATCH_TAGS = setOf(
-    "8-BALL FOUL",
-    "SNOOKERED"
-)
-
-fun normalizeMatchTag(raw: String): String = when (raw.trim().uppercase()) {
-    "BREAK & RUN", "BREAK AND RUN" -> "BREAK & RUN"
-    "8-BALL SCRATCH", "8-BALL FOUL", "FOUL WIN" -> "8-BALL FOUL"
-    "COMBO" -> "COMBO"
-    "BANK SHOT" -> "BANK SHOT"
-    "REVERSE SWEEP" -> "REVERSE SWEEP"
-    "CLUTCH" -> "CLUTCH"
-    "CLEAN SHEET" -> "CLEAN SHEET"
-    "SNOOKERED" -> "SNOOKERED"
-    else -> raw.trim().uppercase()
-}
-
 enum class AchievementCategory(val label: String) {
     ALL("ALL"),
+    JACKPOT("JACKPOT"),
     CRICKET("CRICKET"),
     F1("F1"),
     FOOTBALL("FOOTBALL"),
